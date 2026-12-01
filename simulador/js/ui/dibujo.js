@@ -473,6 +473,7 @@
       for (const g of app.geometriaCables()) {
         if (g.w.id === app.arrastrandoCable) continue;
         if (g.x1 < v.x0 || g.x0 > v.x1 || g.y1 < v.y0 || g.y0 > v.y1) continue;
+        if (!app.cableVisible(g)) continue;
         const sel = app.sel && app.sel.tipo === 'cable' && app.sel.id === g.w.id;
         const guia = g.w.id === app.cableGuiaId;
         if (sel || guia || (foco && g.na >= 0 && foco.has(red[g.na]))) { destacados.push([g, sel, guia]); continue; }
