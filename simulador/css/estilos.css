@@ -131,6 +131,8 @@ details.mapa { margin: 14px 0 4px; } details.mapa summary { cursor: pointer; col
 .cnav .cfila button { padding: 4px 7px; } .cnav .cfila button.grande { flex: 1; padding: 6px 4px; font-weight: 600; }
 .cnav .chk { margin-left: auto; color: var(--tenue); display: flex; align-items: center; gap: 3px; font-size: 12px; }
 .cnav input[type=number] { padding: 2px 4px; }
+.cnav .recorrido { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.cnav .recorrido select { flex: 1; min-width: 0; }
 .cabecera-cable { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 14px; }
 .muestra { width: 34px; height: 12px; border-radius: 6px; border: 1px solid #000a; box-shadow: inset 0 1px 0 #fff4; flex: none; }
 .extremo { display: flex; gap: 9px; align-items: flex-start; background: #232835; border: 1px solid var(--borde); border-radius: 8px; padding: 8px 10px; }

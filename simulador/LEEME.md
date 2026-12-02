@@ -63,10 +63,27 @@ Son **902 pasos**: 1 de piezas y 901 de cables.
 | 784 a 902 | Unidad de control | 119 |
 
 - **Paso 1:** muestra todas las piezas ya puestas, un resumen de cuántas hay de cada tipo y, por protoboard, dónde va cada una (columnas, pin 1 y, en los LEDs, ánodo y cátodo).
-- **Cada cable:** el simulador lo dibuja con un halo ámbar y un anillo numerado (1 y 2) en cada extremo. El panel dice su color, su señal, en qué agujero empieza y termina, a qué pines de qué chips llega, la distancia entre agujeros y un largo de corte aproximado.
+- **Cada cable:** el simulador lo dibuja opaco, con un halo ámbar y un anillo numerado (1 y 2) en cada extremo. Los cables de los pasos anteriores se ven translúcidos, para no confundirlos con el actual. Con el menú de la barra puedes volverlos opacos u ocultarlos («Cables ocultos» deja solo el cable del paso actual). Al volver a «Por pasos» se recupera lo que tenía ese menú. El panel dice su color, su señal, en qué agujero empieza y termina, a qué pines de qué chips llega, la distancia entre agujeros y un largo de corte aproximado.
 - **Orden:** por módulo del plan; dentro de cada uno, primero la alimentación de cada chip (de izquierda a derecha) y luego las señales, con todos los cables de una misma señal seguidos. Al final de cada módulo muestra su prueba.
 - **Moverse:** botones Anterior y Siguiente, flechas ← → del teclado (con Shift de 10 en 10), Re Pág y Av Pág, Inicio y Fin, un cuadro «Ir al paso» y una lista para saltar a cada módulo. La cámara sigue al cable; se puede desactivar.
-- **Es de solo lectura.** Tu armado se guarda aparte y vuelve intacto al pulsar «Por pasos». Sí puedes usar interruptores, pulsadores y la fuente. Si recargas la página, sigues en el mismo paso.
+- **Es de solo lectura.** Tu armado se guarda aparte y vuelve intacto al pulsar «Por pasos». Sí puedes usar interruptores, pulsadores y la fuente. Si recargas la página, sigues en el mismo recorrido y en el mismo paso.
+
+### Recorrido de una protoboard hacia las otras
+
+Arriba del panel hay un menú **Recorrido**. Con «Toda la computadora» son los 902 pasos de arriba. Con **«Protoboard N → otras protoboards»** solo recorres, de uno en uno, los cables de esa protoboard que van a otras protoboards o a la fuente. Sirve para unir las protoboards después de cablear cada una por dentro.
+
+- **Paso 1:** un resumen con cuántos cables van a cada destino y en qué pasos. Los cables internos de todas las protoboards ya cuentan como puestos.
+- **Cada cable:** el extremo **1** está en la protoboard elegida y el **2** en el destino. El panel dice a qué protoboard va, cuál es dentro de ese destino (por ejemplo, «cable 3 de 8») y, al empezar y terminar cada destino, lo avisa.
+- **Orden:** primero los cables a la fuente, luego por protoboard de destino (1, 2, 3…). Dentro de cada destino, en el orden del plan.
+- **El menú de cables de la barra** pasa a «Protoboard N → otras protoboards», así que solo se ven los cables del recorrido. Al volver a «Toda la computadora» o a «Por pasos», recupera lo que tenía.
+- **Atajo:** si en «Por pasos» ya tienes elegido en la barra «Protoboard N → otras protoboards», «Cable por cable» entra directo a ese recorrido.
+- Cada cable entre dos protoboards está en el recorrido de las dos. Si ya hiciste el de la otra, el panel lo recuerda: ese cable ya está puesto.
+
+| Protoboard | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Cables hacia otras | 14 | 34 | 59 | 54 | 51 | 30 | 48 | 55 | 68 | 54 | 37 | 32 |
+
+La protoboard 1 incluye los 2 cables de la fuente.
 
 Los largos de corte son aproximados. Los cables entre protoboards dependen de cómo las acomodes.
 

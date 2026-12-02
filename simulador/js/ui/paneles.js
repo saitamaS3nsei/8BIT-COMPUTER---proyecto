@@ -73,6 +73,8 @@
         // Las opciones por protoboard son «tablero:b4» (sus cables internos) y «salen:b4» (sus cables hacia afuera).
         const m = /^(tablero|salen):(.+)$/.exec(v);
         if (m) app.filtrarCables(m[1], m[2]); else app.filtrarCables(v);
+        // Sin el foco en el menú, las flechas ← → vuelven a mover los pasos del modo «Cable por cable».
+        e.target.blur();
       });
       $('verFaltantes').addEventListener('change', e => { app.verFaltantes = e.target.checked; app.sucio = true; });
       $('verValores').addEventListener('change', e => { app.verValores = e.target.checked; app.sucio = true; });

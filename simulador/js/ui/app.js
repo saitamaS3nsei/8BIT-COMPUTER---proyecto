@@ -67,7 +67,7 @@
           doc = g.doc;
           if (ARMADA && doc.armado !== S.VERSION_ARMADO) throw new Error('armado anterior');
           this.pasoGuia = g.pasoGuia || 1;
-          this.cablesGuardado = g.cables && g.cables.paso ? g.cables.paso : null;
+          this.cablesGuardado = g.cables && g.cables.paso ? g.cables : null;
           if (g.cam) { this.cam = g.cam; this.camGuardada = true; }
         }
       } catch (e) { doc = null; }
@@ -166,7 +166,8 @@
         const orden = [...this.doc.boards.map(x => x.id), null].filter(k => destino.has(k));
         const partes = orden.map(k => `${k ? corto(this.doc.boards.find(x => x.id === k)) : 'la fuente'} (${destino.get(k)})`);
         this.aviso(lista.length
-          ? `${corto(b)}: se ven sus ${cables(lista.length)} hacia afuera. Van a: ${partes.join(', ')}. Se ocultan sus cables internos y los de las demás`
+          ? `${corto(b)}: se ven sus ${cables(lista.length)} hacia afuera. Van a: ${partes.join(', ')}. Se ocultan sus cables internos y los de las demás` +
+            (this.modoCables ? '' : '. Para ponerlos de uno en uno, pulsa «Cable por cable» en la guía')
           : `${corto(b)} no tiene cables hacia otras protoboards ni hacia la fuente`, 7000);
       } else if (b) {
         const n = gs.filter(g => g.tablero === b.id).length, salen = gs.filter(g => !g.tablero && (g.ta === b.id || g.tb === b.id)).length;
@@ -244,9 +245,9 @@
       clearTimeout(this.tGuardar);
       this.tGuardar = setTimeout(() => {
         try {
-          // En el modo «Cable por cable» se guarda el armado propio (no la referencia) y el paso en que vas.
+          // En el modo «Cable por cable» se guarda el armado propio (no la referencia), el recorrido y el paso en que vas.
           const mc = this.modoCables;
-          localStorage.setItem(CLAVE_LS, JSON.stringify({ doc: mc ? mc.docUsuario : this.doc, pasoGuia: this.pasoGuia, cam: mc ? mc.cam : this.cam, cables: mc ? { paso: mc.paso } : null }));
+          localStorage.setItem(CLAVE_LS, JSON.stringify({ doc: mc ? mc.docUsuario : this.doc, pasoGuia: this.pasoGuia, cam: mc ? mc.cam : this.cam, cables: mc ? { paso: mc.paso, recorrido: mc.recorrido } : null }));
         } catch (e) { /* almacenamiento lleno o bloqueado */ }
       }, 400);
     }

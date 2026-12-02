@@ -74,29 +74,96 @@
     if (t.cat === 'leads') return `${n} · ${agujeroCorto(p.leads['1'])} y ${agujeroCorto(p.leads['2'])}`;
     return n;
   };
+  const nombreDestino = (doc, d) => d ? nombreTablero(doc, d) : 'la fuente';
+  const NOTA_FINAL = '<p class="g">Solo el cable del paso actual se ve opaco; los que ya pusiste, translúcidos. Se cambia en el menú «Cables translúcidos» de la barra: con «Cables ocultos» solo se ve el cable del paso actual.</p>' +
+    '<p class="g">Es una referencia de solo lectura: tu armado no cambia. Sí puedes usar interruptores, pulsadores y la fuente.</p>';
   const enTablero = (p, id) => p.at ? p.at.board === id : p.leads ? Object.values(p.leads).some(k => k.startsWith(id + '/')) : false;
   const colInicial = p => p.at ? p.at.col : Math.min(...Object.values(p.leads).map(k => geo.leerClave(k).col));
   const grupoPieza = p => S.CHIPS[p.type] ? S.CHIPS[p.type].nombre : p.type === 'res' ? `Resistencia ${S.ohm(p.props.valor)}` : p.type === 'cap' ? `Condensador ${S.faradio(p.props.valor)}` : p.type === 'led' ? 'LED' : S.TIPOS[p.type].nombre;
 
+  // ---------------------------------------------------------------- Recorridos
+  // «Toda la computadora» (recorrido null): los 901 cables en el orden del plan.
+  // «Protoboard N → otras»: solo los cables con una punta en N y la otra en otra protoboard o en la fuente,
+  // agrupados por destino (la fuente primero y luego las protoboards en orden; dentro de cada grupo, el orden
+  // del plan). Se da por hecho que cada protoboard ya está cableada por dentro, así que esos cables internos
+  // quedan puestos de fondo (mc.base). Cada cable se orienta para que su extremo 1 quede en N.
+  const tableroDe = k => { const x = geo.leerClave(k); return x && x.agujero ? x.tablero : null; };
+  function cuentaSalen(todos) {
+    const n = new Map();
+    for (const w of todos) {
+      const ta = tableroDe(w.a), tb = tableroDe(w.b);
+      if (ta && ta === tb) continue;
+      for (const t of [ta, tb]) if (t) n.set(t, (n.get(t) || 0) + 1);
+    }
+    return n;
+  }
+  function aplicarRecorrido(mc, id) {
+    mc.recorrido = id || null;
+    if (!mc.recorrido) { mc.cables = mc.todos; mc.base = []; mc.grupos = null; return; }
+    const internos = [], salen = [];
+    for (const w of mc.todos) {
+      const ta = tableroDe(w.a), tb = tableroDe(w.b);
+      if (ta && ta === tb) internos.push(w);
+      else if (ta === id) salen.push(w);
+      else if (tb === id) salen.push(Object.assign({}, w, { a: w.b, b: w.a }));
+    }
+    const orden = [null, ...mc.ref.boards.map(b => b.id)];
+    salen.sort((x, y) => orden.indexOf(tableroDe(x.b)) - orden.indexOf(tableroDe(y.b)));
+    const grupos = [];
+    salen.forEach((w, i) => {
+      const d = tableroDe(w.b);
+      let g = grupos[grupos.length - 1];
+      if (!g || g.destino !== d) { g = { destino: d, desde: i + 2, n: 0 }; grupos.push(g); }
+      g.n++; g.hasta = i + 2;
+    });
+    mc.cables = salen; mc.base = internos; mc.grupos = grupos;
+  }
+  // Menú «Cables opacos / translúcidos / ocultos» de la barra.
+  function ponerVista(app, v) { app.vistaCables = v; $('vistaCables').value = v; app.sucio = true; }
+  function restaurarFiltro(app, mc) {
+    if (!mc.filtroAntes) return;
+    app.filtroCables = mc.filtroAntes.f; app.filtroTablero = mc.filtroAntes.t;
+    mc.filtroAntes = null;
+  }
+  // Cambia de recorrido. En uno por protoboard, el menú de cables de la barra pasa a «Protoboard N → otras
+  // protoboards» para que solo se vean los cables del recorrido; al volver a «Toda la computadora» se restaura.
+  A.elegirRecorrido = function (id, paso = 1) {
+    const mc = this.modoCables;
+    if (!mc) return;
+    const b = id ? mc.ref.boards.find(x => x.id === id) : null;
+    const antes = mc.recorrido;
+    aplicarRecorrido(mc, b ? b.id : null);
+    if (b) {
+      if (!antes) mc.filtroAntes = { f: this.filtroCables, t: this.filtroTablero };
+      this.filtroCables = 'salen'; this.filtroTablero = b.id;
+    } else if (antes) restaurarFiltro(this, mc);
+    this.irAPaso(paso);
+    if (b) this.aviso(`${nombreTablero(this.doc, b.id)} → otras protoboards: ${mc.cables.length} cables, uno por paso`);
+  };
+
   // ---------------------------------------------------------------- Entrar, salir y moverse
-  A.entrarModoCables = function (paso) {
+  A.entrarModoCables = function (paso, recorrido) {
     if (this.modoCables) return;
     this.cancelar();
     this.sel = null; this.redFijada = -1; this.pinFoco = null; this.arrastre = null;
     const ref = S.autoArmar(8);
     const porId = new Map(ref.wires.map(w => [w.id, w]));
-    const cables = ref.ordenCables.map(id => porId.get(id));
+    const todos = ref.ordenCables.map(id => porId.get(id));
     ref.wires = [];
     this.modoCables = {
       docUsuario: this.doc, motorUsuario: this.motor, historia: this.historia, rehacer: this.rehacerPila, cam: Object.assign({}, this.cam),
-      ref, cables, paso: 1, seguir: true, tiras: construirIndice(ref), modulos: resumenModulos(cables)
+      ref, todos, cables: todos, base: [], recorrido: null, grupos: null, salen: cuentaSalen(todos), filtroAntes: null,
+      paso: 1, seguir: true, tiras: construirIndice(ref), modulos: resumenModulos(todos), vistaAntes: this.vistaCables
     };
+    // Para no confundirse, solo el cable del paso actual se ve opaco: los demás pasan a translúcidos.
+    // Si ya estaban translúcidos u ocultos, se dejan así. Al salir del modo se recupera lo que había.
+    if (this.vistaCables === 'opacos') ponerVista(this, 'translucidos');
     this.historia = []; this.rehacerPila = [];
     this.doc = ref;
     this.normalizar(ref);
     // Con el circuito a medias los lazos de compuertas oscilan; un tope bajo evita perder tiempo en cada paso.
     this.motor = new S.Motor(ref, { semilla: Date.now() & 0xffff, maxIter: 400 });
-    this.irAPaso(paso || 1);
+    if (recorrido) this.elegirRecorrido(recorrido, paso || 1); else this.irAPaso(paso || 1);
     document.body.classList.add('modo-cables');
     this.ayuda('Cable por cable · ← → cambian de paso (Shift: de 10 en 10) · Inicio y Fin van a los extremos');
   };
@@ -104,6 +171,8 @@
     const mc = this.modoCables;
     if (!mc) return;
     this.cancelar();
+    restaurarFiltro(this, mc);
+    ponerVista(this, mc.vistaAntes);
     this.modoCables = null;
     this.cableGuiaId = null;
     this.doc = mc.docUsuario; this.motor = mc.motorUsuario;
@@ -115,9 +184,9 @@
     this.aviso('De vuelta en tu armado');
   };
   A.restaurarModoCables = function () {
-    const paso = this.cablesGuardado;
+    const c = this.cablesGuardado;
     this.cablesGuardado = null;
-    if (paso) this.entrarModoCables(paso);
+    if (c) this.entrarModoCables(c.paso, c.recorrido);
   };
   A.irAPaso = function (s, camara = true) {
     const mc = this.modoCables;
@@ -125,7 +194,7 @@
     const total = 1 + mc.cables.length;
     s = Math.max(1, Math.min(total, Math.round(+s) || 1));
     mc.paso = s;
-    this.doc.wires = mc.cables.slice(0, s - 1);
+    this.doc.wires = mc.base.concat(mc.cables.slice(0, s - 1));
     this.cableGuiaId = s >= 2 ? mc.cables[s - 2].id : null;
     this.sel = null;
     this.aplicar();
@@ -135,7 +204,7 @@
   // Lleva la cámara al cable de este paso. Si ya se ven los dos extremos con zoom cómodo, no se mueve (evita marear).
   A.enfocarPaso = function () {
     const mc = this.modoCables;
-    if (mc.paso === 1) return this.ajustarVista();
+    if (mc.paso === 1) return mc.recorrido ? this.encuadrarRecorrido() : this.ajustarVista();
     const w = mc.cables[mc.paso - 2];
     const a = S.posClave(this.doc, w.a), b = S.posClave(this.doc, w.b);
     if (!a || !b) return;
@@ -145,6 +214,16 @@
     if (dentro && this.cam.z >= 1.4) return;
     const z = Math.max(0.3, Math.min(3, this.ancho / (x1 - x0 + 140), this.alto / (y1 - y0 + 140)));
     this.centrarEn((x0 + x1) / 2, (y0 + y1) / 2, z);
+  };
+  // Paso 1 de un recorrido por protoboard: la protoboard y las otras puntas de todos sus cables.
+  A.encuadrarRecorrido = function () {
+    const mc = this.modoCables, b = S.tablero(this.doc, mc.recorrido);
+    let x0 = b.x - 10, y0 = b.y - 40, x1 = b.x + geo.W + 10, y1 = b.y + geo.H + 20;
+    for (const w of mc.cables) for (const k of [w.a, w.b]) {
+      const q = S.posClave(this.doc, k);
+      if (q) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
+    }
+    this.encuadrar(x0, y0, x1, y1, 3);
   };
   A.teclaCables = function (e, k) {
     const mc = this.modoCables;
@@ -163,10 +242,14 @@
 
   P.guiaCables = function () {
     const app = this.app, mc = app.modoCables, dis = S.diseno, doc = app.doc;
-    const n = mc.cables.length, total = n + 1, s = mc.paso;
-    const pct = Math.round(100 * (s - 1) / n);
+    const n = mc.cables.length, total = n + 1, s = mc.paso, rec = mc.recorrido;
+    const pct = Math.round(100 * (s - 1) / (n || 1));
     let h = this.selectorModo();
-    h += `<div class="cnav"><div class="cfila">
+    const opciones = doc.boards.map(b => `<option value="${esc(b.id)}"${rec === b.id ? ' selected' : ''}>${esc(nombreTablero(doc, b.id))} → otras (${mc.salen.get(b.id) || 0} cables)</option>`).join('');
+    h += `<div class="cnav"><div class="cfila"><label class="recorrido">Recorrido <select data-crecorrido>
+      <option value=""${rec ? '' : ' selected'}>Toda la computadora (${mc.todos.length + 1} pasos)</option>
+      <optgroup label="De una protoboard hacia las otras">${opciones}</optgroup></select></label></div>
+      <div class="cfila">
       <button data-cnav="ini" title="Al principio (Inicio)">⏮</button>
       <button data-cnav="-10" title="10 pasos atrás (Re Pág o Shift+←)">−10</button>
       <button data-cnav="-1" class="grande" title="Paso anterior (←)">◀ Anterior</button>
@@ -177,7 +260,18 @@
       <div class="cfila"><label>Ir al paso <input type="number" min="1" max="${total}" value="${s}" data-cir style="width:70px"></label>
       <label class="chk"><input type="checkbox" data-cseguir ${mc.seguir ? 'checked' : ''}> Seguir con la cámara</label></div></div>`;
 
-    if (s === 1) {
+    if (s === 1 && rec) {
+      const nb = nombreTablero(doc, rec);
+      h += `<h2>${esc(nb)} → otras protoboards</h2>`;
+      h += n ? `<p>Son <b>${n} cables</b>, uno por paso: los que unen la ${esc(nb)} con las otras protoboards${mc.grupos.some(g => !g.destino) ? ' y con la fuente' : ''}. Van agrupados por destino. En cada cable, el extremo <b>1</b> está en la ${esc(nb)} y el <b>2</b>, en el destino.</p>`
+        : `<p>La ${esc(nb)} no tiene cables hacia otras protoboards ni hacia la fuente.</p>`;
+      h += `<div class="nota-paso"><b>Antes de empezar:</b> cablea cada protoboard por dentro (menú de la barra, «Solo los de una protoboard») y pon las protoboards en su lugar. Aquí esos cables internos ya cuentan como puestos.<br><span class="g">El menú de la barra queda en «${esc(nb)} → otras protoboards»: solo se ven los cables de este recorrido. Para ver también los internos, elige «Todos los cables».</span></div>`;
+      if (n) {
+        h += '<table class="cpu"><tr><td><b>Destino</b></td><td><b>Cables</b></td><td><b>Pasos</b></td></tr>' +
+          mc.grupos.map(g => `<tr><td>${esc(nombreDestino(doc, g.destino))}</td><td class="mono">${g.n}</td><td class="mono">${g.desde} a ${g.hasta}</td></tr>`).join('') + '</table>';
+        h += '<p class="g">Cada cable entre dos protoboards está en el recorrido de las dos. Si ya hiciste el recorrido de la otra protoboard, ese cable ya está puesto: compruébalo y pasa al siguiente.</p>';
+      }
+    } else if (s === 1) {
       const piezas = doc.parts.filter(p => p.type !== 'fuente');
       h += '<h2>Paso 1 · Poner las piezas</h2>';
       h += `<p>Coloca las <b>${piezas.length} piezas</b> en las <b>${doc.boards.length} protoboards</b> como se ven, <b>sin ningún cable</b>. La fuente queda aparte. Cuando termines, pulsa <b>Siguiente</b> y sigues cable por cable (<b>${n} cables</b>).</p>`;
@@ -203,24 +297,45 @@
       const ea = extremo(mc, doc, w.a), eb = extremo(mc, doc, w.b);
       const lg = largo(doc, w, ea, eb);
       const color = NOMBRES_COLOR[w.color] || w.color;
-      const m = mc.modulos.find(x => x.paso === w.paso);
+      const m = rec ? null : mc.modulos.find(x => x.paso === w.paso);
+      const gr = rec ? mc.grupos.find(x => s >= x.desde && s <= x.hasta) : null;
       const lis = e => e.pines.length ? `<ul>${e.pines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
-      h += `<h2>Cable ${s - 1} de ${n}</h2>`;
+      h += rec ? `<h2>Cable ${s - 1} de ${n} · ${esc(nombreTablero(doc, rec))} → ${esc(nombreDestino(doc, gr.destino))}</h2>` : `<h2>Cable ${s - 1} de ${n}</h2>`;
       h += `<div class="cabecera-cable"><span class="muestra" style="background:${esc(w.color)}"></span><b>${esc(color)}</b> · señal <b>${esc(w.sig)}</b>${w.sig === 'VCC' ? ' (+5 V)' : w.sig === 'GND' ? ' (tierra)' : ''}</div>`;
       h += `<div class="extremo"><span class="num">1</span><div><b>${esc(ea.donde)}</b>${lis(ea)}</div></div>`;
       h += '<div class="flecha">↓</div>';
       h += `<div class="extremo"><span class="num">2</span><div><b>${esc(eb.donde)}</b>${lis(eb)}</div></div>`;
       h += `<p class="para">${esc(paraQue(w, ea, eb))}</p>`;
-      h += `<table class="cpu"><tr><td>Módulo</td><td>Paso ${w.paso} · ${esc(mod.titulo)} <span class="g">(cable ${s - m.desde + 1} de ${m.n})</span></td></tr>` +
+      h += '<table class="cpu">' + (rec
+        ? `<tr><td>Destino</td><td>${esc(nombreDestino(doc, gr.destino))} <span class="g">(cable ${s - gr.desde + 1} de ${gr.n})</span></td></tr><tr><td>Módulo</td><td>Paso ${w.paso} · ${esc(mod.titulo)}</td></tr>`
+        : `<tr><td>Módulo</td><td>Paso ${w.paso} · ${esc(mod.titulo)} <span class="g">(cable ${s - m.desde + 1} de ${m.n})</span></td></tr>`) +
         `<tr><td>Distancia</td><td>${lg.huecos} agujeros (${lg.cm.toFixed(1)} cm)</td></tr>` +
         `<tr><td>Corta</td><td>≈ ${lg.corte} cm, con unos 7 mm pelados en cada punta${lg.entreTableros ? '. <span class="g">Aproximado: depende de cómo acomodes las protoboards</span>' : ''}</td></tr></table>`;
       if (w.cadena) h += '<p class="g">Las protoboards se alimentan en cadena. Si al final de la cadena el voltaje baja de 4.75 V, une ese riel directo a la fuente.</p>';
-      if (s === m.desde) h += `<div class="nota-paso"><b>Empieza el paso ${w.paso}: ${esc(mod.titulo)}.</b> ${esc(mod.desc)}</div>`;
-      if (s === m.hasta) {
-        h += `<div class="nota-paso fin"><b>Fin del paso ${w.paso}.</b> Prueba: ${esc(mod.prueba)}${mod.notas.map(t => `<br><span class="g">${esc(t)}</span>`).join('')}</div>`;
+      if (rec) {
+        const dest = nombreDestino(doc, gr.destino);
+        if (gr.destino) h += `<p class="g">Este cable también está en el recorrido «${esc(nombreTablero(doc, gr.destino))} → otras protoboards». Si ya lo hiciste, ya está puesto: compruébalo y pasa al siguiente.</p>`;
+        if (s === gr.desde) h += `<div class="nota-paso"><b>Empiezan los ${gr.n} ${gr.n === 1 ? 'cable' : 'cables'} hacia ${esc(dest)}.</b></div>`;
+        if (s === gr.hasta) h += `<div class="nota-paso fin"><b>Listos los cables hacia ${esc(dest)}.</b>${s === total ? ` Terminaste el recorrido «${esc(nombreTablero(doc, rec))} → otras protoboards».` : ''}</div>`;
+      } else {
+        if (s === m.desde) h += `<div class="nota-paso"><b>Empieza el paso ${w.paso}: ${esc(mod.titulo)}.</b> ${esc(mod.desc)}</div>`;
+        if (s === m.hasta) {
+          h += `<div class="nota-paso fin"><b>Fin del paso ${w.paso}.</b> Prueba: ${esc(mod.prueba)}${mod.notas.map(t => `<br><span class="g">${esc(t)}</span>`).join('')}</div>`;
+        }
       }
     }
 
+    const marca = (aqui, hecho) => `<i class="st ${aqui || hecho ? 'ok' : 'no'}">${aqui ? '▶' : hecho ? '✓' : '·'}</i>`;
+    if (rec) {
+      h += '<h3>Ir a un destino</h3><ul class="lista compacta">';
+      h += `<li data-cmod="1">${marca(s === 1, false)}<span class="txt"><b>Resumen del recorrido</b><small>paso 1 · sin cables nuevos</small></span></li>`;
+      for (const g of mc.grupos) {
+        h += `<li data-cmod="${g.desde}">${marca(s >= g.desde && s <= g.hasta, s > g.hasta)}<span class="txt"><b>Hacia ${esc(nombreDestino(doc, g.destino))}</b><small>pasos ${g.desde} a ${g.hasta} · ${g.n} ${g.n === 1 ? 'cable' : 'cables'}</small></span></li>`;
+      }
+      h += '</ul>';
+      h += NOTA_FINAL;
+      return h;
+    }
     h += '<h3>Ir a un módulo</h3><ul class="lista compacta">';
     h += `<li data-cmod="1"><i class="st ${s === 1 ? 'ok' : 'no'}">${s === 1 ? '▶' : '·'}</i><span class="txt"><b>Poner las piezas</b><small>paso 1 · sin cables</small></span></li>`;
     for (const m of mc.modulos) {
@@ -228,7 +343,7 @@
       h += `<li data-cmod="${m.desde}"><i class="st ${aqui ? 'ok' : s > m.hasta ? 'ok' : 'no'}">${aqui ? '▶' : s > m.hasta ? '✓' : '·'}</i><span class="txt"><b>Paso ${m.paso} · ${esc(dis.pasos[m.paso - 1].titulo)}</b><small>pasos ${m.desde} a ${m.hasta} · ${m.n} cables</small></span></li>`;
     }
     h += '</ul>';
-    h += '<p class="g">Es una referencia de solo lectura: tu armado no cambia. Sí puedes usar interruptores, pulsadores y la fuente.</p>';
+    h += NOTA_FINAL;
     return h;
   };
 
@@ -244,7 +359,8 @@
     const el = e.target.closest('[data-modo],[data-cnav],[data-cmod]');
     if (!el) return clicOriginal.call(this, e);
     const app = this.app, d = el.dataset;
-    if (d.modo) return d.modo === 'cables' ? app.entrarModoCables() : app.salirModoCables();
+    // Si el menú de la barra está en «Protoboard N → otras protoboards», se entra directo al recorrido de esa protoboard.
+    if (d.modo) return d.modo === 'cables' ? app.entrarModoCables(1, app.filtroCables === 'salen' ? app.filtroTablero : null) : app.salirModoCables();
     const mc = app.modoCables;
     if (!mc) return;
     if (d.cmod) return app.irAPaso(+d.cmod);
@@ -257,6 +373,7 @@
   P.cambio = function (e) {
     const el = e.target, mc = this.app.modoCables;
     if (mc && el.dataset.cir !== undefined) return this.app.irAPaso(+el.value);
+    if (mc && el.dataset.crecorrido !== undefined) return this.app.elegirRecorrido(el.value || null);
     if (mc && el.dataset.cseguir !== undefined) { mc.seguir = el.checked; if (mc.seguir) this.app.enfocarPaso(); return; }
     return cambioOriginal.call(this, e);
   };
