@@ -83,40 +83,60 @@
 
   // ---------------------------------------------------------------- Recorridos
   // «Toda la computadora» (recorrido null): los 901 cables en el orden del plan.
-  // «Protoboard N → otras»: solo los cables con una punta en N y la otra en otra protoboard o en la fuente,
-  // agrupados por destino (la fuente primero y luego las protoboards en orden; dentro de cada grupo, el orden
-  // del plan). Se da por hecho que cada protoboard ya está cableada por dentro, así que esos cables internos
-  // quedan puestos de fondo (mc.base). Cada cable se orienta para que su extremo 1 quede en N.
+  // «Protoboard N → otras»: los recorridos se hacen en orden, de la protoboard 1 a la última. Cada cable entre
+  // dos protoboards va en el recorrido de la de número más bajo (su «dueña»), y los de la fuente en el de su
+  // protoboard; así ningún cable se repite. El recorrido de N tiene los cables de los que N es dueña, agrupados por
+  // destino (la fuente primero y luego las protoboards en orden; dentro de cada grupo, el orden del plan). De fondo
+  // (mc.base) quedan puestos los cables internos de todas las protoboards y los de los recorridos anteriores.
+  // Cada cable se orienta para que su extremo 1 quede en N.
   const tableroDe = k => { const x = geo.leerClave(k); return x && x.agujero ? x.tablero : null; };
-  function cuentaSalen(todos) {
-    const n = new Map();
+  // Protoboard dueña de un cable entre protoboards (o a la fuente): la de número más bajo de sus dos puntas.
+  function duena(orden, ta, tb) {
+    if (!ta || !tb) return ta || tb;
+    return orden.indexOf(ta) <= orden.indexOf(tb) ? ta : tb;
+  }
+  // Cuántos cables tiene el recorrido de cada protoboard.
+  function cuentaRecorridos(ref, todos) {
+    const orden = ref.boards.map(b => b.id), n = new Map(orden.map(id => [id, 0]));
     for (const w of todos) {
       const ta = tableroDe(w.a), tb = tableroDe(w.b);
       if (ta && ta === tb) continue;
-      for (const t of [ta, tb]) if (t) n.set(t, (n.get(t) || 0) + 1);
+      const d = duena(orden, ta, tb);
+      n.set(d, (n.get(d) || 0) + 1);
     }
     return n;
   }
   function aplicarRecorrido(mc, id) {
     mc.recorrido = id || null;
-    if (!mc.recorrido) { mc.cables = mc.todos; mc.base = []; mc.grupos = null; return; }
-    const internos = [], salen = [];
+    if (!mc.recorrido) { mc.cables = mc.todos; mc.base = []; mc.grupos = null; mc.puestos = null; return; }
+    const orden = mc.ref.boards.map(b => b.id), i = orden.indexOf(id);
+    const base = [], nuevos = [], puestos = new Map();
     for (const w of mc.todos) {
       const ta = tableroDe(w.a), tb = tableroDe(w.b);
-      if (ta && ta === tb) internos.push(w);
-      else if (ta === id) salen.push(w);
-      else if (tb === id) salen.push(Object.assign({}, w, { a: w.b, b: w.a }));
+      if (ta && ta === tb) { base.push(w); continue; }
+      const d = duena(orden, ta, tb);
+      if (orden.indexOf(d) < i) {
+        // Ya se puso en el recorrido de una protoboard anterior. Si llega a N, se cuenta para el resumen.
+        base.push(w);
+        if (ta === id || tb === id) puestos.set(d, (puestos.get(d) || 0) + 1);
+      } else if (d === id) nuevos.push(ta === id ? w : Object.assign({}, w, { a: w.b, b: w.a }));
     }
-    const orden = [null, ...mc.ref.boards.map(b => b.id)];
-    salen.sort((x, y) => orden.indexOf(tableroDe(x.b)) - orden.indexOf(tableroDe(y.b)));
+    const destinos = [null, ...orden];
+    nuevos.sort((x, y) => destinos.indexOf(tableroDe(x.b)) - destinos.indexOf(tableroDe(y.b)));
     const grupos = [];
-    salen.forEach((w, i) => {
-      const d = tableroDe(w.b);
+    nuevos.forEach((w, k) => {
+      const dest = tableroDe(w.b);
       let g = grupos[grupos.length - 1];
-      if (!g || g.destino !== d) { g = { destino: d, desde: i + 2, n: 0 }; grupos.push(g); }
-      g.n++; g.hasta = i + 2;
+      if (!g || g.destino !== dest) { g = { destino: dest, desde: k + 2, n: 0 }; grupos.push(g); }
+      g.n++; g.hasta = k + 2;
     });
-    mc.cables = salen; mc.base = internos; mc.grupos = grupos;
+    mc.cables = nuevos; mc.base = base; mc.grupos = grupos;
+    mc.puestos = orden.filter(t => puestos.has(t)).map(t => ({ tablero: t, n: puestos.get(t) }));
+  }
+  // Siguiente protoboard, en orden, que todavía tiene cables nuevos.
+  function siguienteRecorrido(mc) {
+    const orden = mc.ref.boards.map(b => b.id);
+    return orden.slice(orden.indexOf(mc.recorrido) + 1).find(t => mc.cuenta.get(t) > 0) || null;
   }
   // Menú «Cables opacos / translúcidos / ocultos» de la barra.
   function ponerVista(app, v) { app.vistaCables = v; $('vistaCables').value = v; app.sucio = true; }
@@ -138,7 +158,7 @@
       this.filtroCables = 'salen'; this.filtroTablero = b.id;
     } else if (antes) restaurarFiltro(this, mc);
     this.irAPaso(paso);
-    if (b) this.aviso(`${nombreTablero(this.doc, b.id)} → otras protoboards: ${mc.cables.length} cables, uno por paso`);
+    if (b) this.aviso(`${nombreTablero(this.doc, b.id)} → otras protoboards: ${mc.cables.length} ${mc.cables.length === 1 ? 'cable nuevo' : 'cables nuevos'}, uno por paso`);
   };
 
   // ---------------------------------------------------------------- Entrar, salir y moverse
@@ -152,7 +172,7 @@
     ref.wires = [];
     this.modoCables = {
       docUsuario: this.doc, motorUsuario: this.motor, historia: this.historia, rehacer: this.rehacerPila, cam: Object.assign({}, this.cam),
-      ref, todos, cables: todos, base: [], recorrido: null, grupos: null, salen: cuentaSalen(todos), filtroAntes: null,
+      ref, todos, cables: todos, base: [], recorrido: null, grupos: null, puestos: null, cuenta: cuentaRecorridos(ref, todos), filtroAntes: null,
       paso: 1, seguir: true, tiras: construirIndice(ref), modulos: resumenModulos(todos), vistaAntes: this.vistaCables
     };
     // Para no confundirse, solo el cable del paso actual se ve opaco: los demás pasan a translúcidos.
@@ -245,10 +265,11 @@
     const n = mc.cables.length, total = n + 1, s = mc.paso, rec = mc.recorrido;
     const pct = Math.round(100 * (s - 1) / (n || 1));
     let h = this.selectorModo();
-    const opciones = doc.boards.map(b => `<option value="${esc(b.id)}"${rec === b.id ? ' selected' : ''}>${esc(nombreTablero(doc, b.id))} → otras (${mc.salen.get(b.id) || 0} cables)</option>`).join('');
+    const opciones = doc.boards.map(b => { const c = mc.cuenta.get(b.id) || 0; return `<option value="${esc(b.id)}"${rec === b.id ? ' selected' : ''}>${esc(nombreTablero(doc, b.id))} → otras (${c} ${c === 1 ? 'cable' : 'cables'})</option>`; }).join('');
+    const totalEntre = [...mc.cuenta.values()].reduce((a, c) => a + c, 0);
     h += `<div class="cnav"><div class="cfila"><label class="recorrido">Recorrido <select data-crecorrido>
       <option value=""${rec ? '' : ' selected'}>Toda la computadora (${mc.todos.length + 1} pasos)</option>
-      <optgroup label="De una protoboard hacia las otras">${opciones}</optgroup></select></label></div>
+      <optgroup label="De una protoboard hacia las otras, en orden (${totalEntre} cables)">${opciones}</optgroup></select></label></div>
       <div class="cfila">
       <button data-cnav="ini" title="Al principio (Inicio)">⏮</button>
       <button data-cnav="-10" title="10 pasos atrás (Re Pág o Shift+←)">−10</button>
@@ -263,13 +284,19 @@
     if (s === 1 && rec) {
       const nb = nombreTablero(doc, rec);
       h += `<h2>${esc(nb)} → otras protoboards</h2>`;
-      h += n ? `<p>Son <b>${n} cables</b>, uno por paso: los que unen la ${esc(nb)} con las otras protoboards${mc.grupos.some(g => !g.destino) ? ' y con la fuente' : ''}. Van agrupados por destino. En cada cable, el extremo <b>1</b> está en la ${esc(nb)} y el <b>2</b>, en el destino.</p>`
-        : `<p>La ${esc(nb)} no tiene cables hacia otras protoboards ni hacia la fuente.</p>`;
-      h += `<div class="nota-paso"><b>Antes de empezar:</b> cablea cada protoboard por dentro (menú de la barra, «Solo los de una protoboard») y pon las protoboards en su lugar. Aquí esos cables internos ya cuentan como puestos.<br><span class="g">El menú de la barra queda en «${esc(nb)} → otras protoboards»: solo se ven los cables de este recorrido. Para ver también los internos, elige «Todos los cables».</span></div>`;
+      const yaPuestos = mc.puestos.reduce((a, p) => a + p.n, 0);
+      h += n ? `<p>Son <b>${n} ${n === 1 ? 'cable nuevo' : 'cables nuevos'}</b>, uno por paso: los que unen la ${esc(nb)} con las protoboards siguientes${mc.grupos.some(g => !g.destino) ? ' y con la fuente' : ''}. Van agrupados por destino. En cada cable, el extremo <b>1</b> está en la ${esc(nb)} y el <b>2</b>, en el destino.</p>`
+        : `<p>La ${esc(nb)} no tiene cables nuevos: todos sus cables hacia afuera van a protoboards anteriores y ya los pusiste en sus recorridos.</p>`;
+      if (yaPuestos) h += `<p><b>Ya puestos:</b> ${yaPuestos} ${yaPuestos === 1 ? 'cable une' : 'cables unen'} la ${esc(nb)} con ${mc.puestos.map(p => `la ${esc(nombreTablero(doc, p.tablero))} (${p.n})`).join(', ')}. Los pusiste en ${mc.puestos.length === 1 ? 'ese recorrido' : 'esos recorridos'} y aquí se ven translúcidos desde el principio.</p>`;
+      h += `<div class="nota-paso"><b>Haz los recorridos en orden</b>, de la ${esc(nombreTablero(doc, doc.boards[0].id))} a la ${esc(nombreTablero(doc, doc.boards[doc.boards.length - 1].id))}. Cada cable entre dos protoboards está solo en el recorrido de la de número más bajo, así que ninguno se repite: en total son ${totalEntre}.<br>` +
+        `<b>Antes de empezar:</b> cablea cada protoboard por dentro (menú de la barra, «Solo los de una protoboard») y pon las protoboards en su lugar. Aquí esos cables internos y los de los recorridos anteriores ya cuentan como puestos.<br><span class="g">El menú de la barra queda en «${esc(nb)} → otras protoboards»: se ven solo los cables de esta protoboard hacia las otras. Para ver también los internos, elige «Todos los cables».</span></div>`;
       if (n) {
         h += '<table class="cpu"><tr><td><b>Destino</b></td><td><b>Cables</b></td><td><b>Pasos</b></td></tr>' +
           mc.grupos.map(g => `<tr><td>${esc(nombreDestino(doc, g.destino))}</td><td class="mono">${g.n}</td><td class="mono">${g.desde} a ${g.hasta}</td></tr>`).join('') + '</table>';
-        h += '<p class="g">Cada cable entre dos protoboards está en el recorrido de las dos. Si ya hiciste el recorrido de la otra protoboard, ese cable ya está puesto: compruébalo y pasa al siguiente.</p>';
+      } else {
+        const sig = siguienteRecorrido(mc);
+        h += sig ? `<div class="acciones"><button class="prim" data-csig="${esc(sig)}">Seguir con la ${esc(nombreTablero(doc, sig))} ▶</button></div>`
+          : `<div class="nota-paso fin"><b>Con esto están todos los cables entre protoboards (${totalEntre}).</b></div>`;
       }
     } else if (s === 1) {
       const piezas = doc.parts.filter(p => p.type !== 'fuente');
@@ -314,9 +341,13 @@
       if (w.cadena) h += '<p class="g">Las protoboards se alimentan en cadena. Si al final de la cadena el voltaje baja de 4.75 V, une ese riel directo a la fuente.</p>';
       if (rec) {
         const dest = nombreDestino(doc, gr.destino);
-        if (gr.destino) h += `<p class="g">Este cable también está en el recorrido «${esc(nombreTablero(doc, gr.destino))} → otras protoboards». Si ya lo hiciste, ya está puesto: compruébalo y pasa al siguiente.</p>`;
         if (s === gr.desde) h += `<div class="nota-paso"><b>Empiezan los ${gr.n} ${gr.n === 1 ? 'cable' : 'cables'} hacia ${esc(dest)}.</b></div>`;
         if (s === gr.hasta) h += `<div class="nota-paso fin"><b>Listos los cables hacia ${esc(dest)}.</b>${s === total ? ` Terminaste el recorrido «${esc(nombreTablero(doc, rec))} → otras protoboards».` : ''}</div>`;
+        if (s === total) {
+          const sig = siguienteRecorrido(mc);
+          h += sig ? `<div class="acciones"><button class="prim" data-csig="${esc(sig)}">Seguir con la ${esc(nombreTablero(doc, sig))} ▶</button></div>`
+            : `<div class="nota-paso fin"><b>Con esto están todos los cables entre protoboards (${totalEntre}).</b></div>`;
+        }
       } else {
         if (s === m.desde) h += `<div class="nota-paso"><b>Empieza el paso ${w.paso}: ${esc(mod.titulo)}.</b> ${esc(mod.desc)}</div>`;
         if (s === m.hasta) {
@@ -356,7 +387,7 @@
   };
   const clicOriginal = P.clic;
   P.clic = function (e) {
-    const el = e.target.closest('[data-modo],[data-cnav],[data-cmod]');
+    const el = e.target.closest('[data-modo],[data-cnav],[data-cmod],[data-csig]');
     if (!el) return clicOriginal.call(this, e);
     const app = this.app, d = el.dataset;
     // Si el menú de la barra está en «Protoboard N → otras protoboards», se entra directo al recorrido de esa protoboard.
@@ -364,6 +395,7 @@
     const mc = app.modoCables;
     if (!mc) return;
     if (d.cmod) return app.irAPaso(+d.cmod);
+    if (d.csig) return app.elegirRecorrido(d.csig);
     const v = d.cnav;
     if (v === 'ini') return app.irAPaso(1);
     if (v === 'fin') return app.irAPaso(1 + mc.cables.length);

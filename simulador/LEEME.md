@@ -70,20 +70,23 @@ Son **902 pasos**: 1 de piezas y 901 de cables.
 
 ### Recorrido de una protoboard hacia las otras
 
-Arriba del panel hay un menú **Recorrido**. Con «Toda la computadora» son los 902 pasos de arriba. Con **«Protoboard N → otras protoboards»** solo recorres, de uno en uno, los cables de esa protoboard que van a otras protoboards o a la fuente. Sirve para unir las protoboards después de cablear cada una por dentro.
+Arriba del panel hay un menú **Recorrido**. Con «Toda la computadora» son los 902 pasos de arriba. Con **«Protoboard N → otras»** recorres, de uno en uno, los cables entre protoboards que le tocan a esa protoboard. Sirve para unir las protoboards después de cablear cada una por dentro.
 
-- **Paso 1:** un resumen con cuántos cables van a cada destino y en qué pasos. Los cables internos de todas las protoboards ya cuentan como puestos.
+Los recorridos se hacen **en orden, de la protoboard 1 a la 12**, y **ningún cable se repite**: cada cable entre dos protoboards va solo en el recorrido de la de número más bajo. Por ejemplo, un cable entre la protoboard 2 y la 5 está en el recorrido de la 2 y no en el de la 5. Los cables de la fuente van en el de la protoboard 1. Entre los 12 recorridos están los 269 cables entre protoboards, una vez cada uno.
+
+- **Paso 1:** un resumen con los cables nuevos, cuántos van a cada destino y en qué pasos. También dice cuántos cables de esa protoboard ya pusiste en recorridos anteriores. Por ejemplo, en la protoboard 4 ya están los 26 que van a la 3. Los cables internos de todas las protoboards y los de los recorridos anteriores ya cuentan como puestos.
 - **Cada cable:** el extremo **1** está en la protoboard elegida y el **2** en el destino. El panel dice a qué protoboard va, cuál es dentro de ese destino (por ejemplo, «cable 3 de 8») y, al empezar y terminar cada destino, lo avisa.
-- **Orden:** primero los cables a la fuente, luego por protoboard de destino (1, 2, 3…). Dentro de cada destino, en el orden del plan.
-- **El menú de cables de la barra** pasa a «Protoboard N → otras protoboards», así que solo se ven los cables del recorrido. Al volver a «Toda la computadora» o a «Por pasos», recupera lo que tenía.
+- **Orden dentro del recorrido:** primero los cables a la fuente, luego por protoboard de destino. Dentro de cada destino, en el orden del plan.
+- **Al terminar un recorrido**, un botón lleva al de la siguiente protoboard que tenga cables nuevos. En el último dice que ya están todos los cables entre protoboards.
+- **El menú de cables de la barra** pasa a «Protoboard N → otras protoboards». Se ven los cables de esa protoboard hacia las otras: los de recorridos anteriores y los que ya pusiste, translúcidos, y el del paso actual, opaco. Al volver a «Toda la computadora» o a «Por pasos», el menú recupera lo que tenía.
 - **Atajo:** si en «Por pasos» ya tienes elegido en la barra «Protoboard N → otras protoboards», «Cable por cable» entra directo a ese recorrido.
-- Cada cable entre dos protoboards está en el recorrido de las dos. Si ya hiciste el de la otra, el panel lo recuerda: ese cable ya está puesto.
 
-| Protoboard | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Cables hacia otras | 14 | 34 | 59 | 54 | 51 | 30 | 48 | 55 | 68 | 54 | 37 | 32 |
+| Protoboard | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | Total |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Cables del recorrido | 14 | 29 | 47 | 28 | 27 | 10 | 18 | 36 | 33 | 6 | 21 | 0 | 269 |
+| Cables hacia otras (ver en la barra) | 14 | 34 | 59 | 54 | 51 | 30 | 48 | 55 | 68 | 54 | 37 | 32 | |
 
-La protoboard 1 incluye los 2 cables de la fuente.
+La fila de abajo cuenta todos los cables de cada protoboard hacia las otras, como los muestra el menú de la barra. Ahí un cable entre dos protoboards se cuenta en las dos. La protoboard 12 queda sin cables nuevos porque todos los suyos van a protoboards anteriores. La protoboard 1 incluye los 2 cables de la fuente.
 
 Los largos de corte son aproximados. Los cables entre protoboards dependen de cómo las acomodes.
 
