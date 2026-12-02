@@ -29,6 +29,8 @@
       this.redFijada = -1;
       this.pinFoco = null;
       this.vistaCables = 'opacos';
+      this.filtroCables = 'todos';
+      this.filtroTablero = null;
       this.verFaltantes = true;
       this.verValores = true;
       this.pasoGuia = 1;
@@ -112,10 +114,42 @@
         if (!a || !b) continue;
         const c = UI.curvaCable(a, b);
         const xs = [a.x, b.x, c.c1.x, c.c2.x], ys = [a.y, b.y, c.c1.y, c.c2.y];
-        out.push({ w, c, na: this.motor.nodoDe(w.a), x0: Math.min(...xs) - 4, x1: Math.max(...xs) + 4, y0: Math.min(...ys) - 4, y1: Math.max(...ys) + 4 });
+        // ta y tb: protoboard de cada punta (null si es un borne de la fuente). tablero: la protoboard si las dos puntas están en ella.
+        const ka = geo.leerClave(w.a), kb = geo.leerClave(w.b);
+        const ta = ka && ka.agujero ? ka.tablero : null, tb = kb && kb.agujero ? kb.tablero : null;
+        out.push({ w, c, na: this.motor.nodoDe(w.a), ta, tb, tablero: ta && ta === tb ? ta : null, x0: Math.min(...xs) - 4, x1: Math.max(...xs) + 4, y0: Math.min(...ys) - 4, y1: Math.max(...ys) + 4 });
       }
       this._geoC = out; this._geoCDoc = this.doc; this._geoCMotor = this.motor.N;
       return out;
+    }
+    // Filtro de cables de la barra: 'todos', 'propios' (los que tienen las dos puntas en la misma protoboard)
+    // o 'tablero' (solo los de la protoboard filtroTablero). Los que van entre protoboards o a la fuente no son propios.
+    // El cable del paso actual del modo «Cable por cable» se ve siempre.
+    cableVisible(g) {
+      const f = this.filtroCables;
+      if (f === 'todos' || g.w.id === this.cableGuiaId) return true;
+      return f === 'propios' ? !!g.tablero : g.tablero === this.filtroTablero;
+    }
+    filtrarCables(modo, id) {
+      const b = modo === 'tablero' ? this.doc.boards.find(x => x.id === id) : null;
+      if (modo === 'tablero' && !b) modo = 'todos';
+      this.filtroCables = modo; this.filtroTablero = b ? b.id : null;
+      const gs = this.geometriaCables();
+      if (this.sel && this.sel.tipo === 'cable') {
+        const g = gs.find(x => x.w.id === this.sel.id);
+        if (g && !this.cableVisible(g)) this.sel = null;
+      }
+      this.paneles.actualizar();
+      this.sucio = true;
+      const cables = n => `${n} ${n === 1 ? 'cable' : 'cables'}`;
+      if (modo === 'propios') {
+        const n = gs.filter(g => g.tablero).length;
+        this.aviso(`Dentro de cada protoboard: se ven ${cables(n)}. Se ocultan ${cables(gs.length - n)} que van entre protoboards o a la fuente`);
+      } else if (b) {
+        const n = gs.filter(g => g.tablero === b.id).length, salen = gs.filter(g => !g.tablero && (g.ta === b.id || g.tb === b.id)).length;
+        this.encuadrar(b.x - 10, b.y - 40, b.x + geo.W + 10, b.y + geo.H + 20, 3);
+        this.aviso(`${(b.nombre || b.id).split(' · ')[0]}: se ven sus ${cables(n)} internos. Se ocultan ${cables(salen)} que la unen con otras protoboards o con la fuente, y los de las demás`);
+      }
     }
     // El modo «Cable por cable» no compara contra el diseño (tarda y no aplica), así que no verifica.
     calcularVerif() { return this.modoCables ? S.verifVacia() : S.verificar(this.doc, this.motor); }
@@ -316,6 +350,7 @@
         let mejor = null;
         for (const g of this.geometriaCables()) {
           if (pt.x < g.x0 - tol || pt.x > g.x1 + tol || pt.y < g.y0 - tol || pt.y > g.y1 + tol) continue;
+          if (!this.cableVisible(g)) continue;
           const c = g.c;
           let prev = c.a;
           for (let i = 1; i <= 16; i++) {

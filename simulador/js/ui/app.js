@@ -122,17 +122,23 @@
       this._geoC = out; this._geoCDoc = this.doc; this._geoCMotor = this.motor.N;
       return out;
     }
-    // Filtro de cables de la barra: 'todos', 'propios' (los que tienen las dos puntas en la misma protoboard)
-    // o 'tablero' (solo los de la protoboard filtroTablero). Los que van entre protoboards o a la fuente no son propios.
+    // Filtro de cables de la barra: 'todos', 'propios' (los que tienen las dos puntas en la misma protoboard),
+    // 'entre' (el resto: los que van de una protoboard a otra o a la fuente, que faltan después de cablear cada
+    // protoboard por separado), 'tablero' (solo los internos de la protoboard filtroTablero) o 'salen' (solo los
+    // que van de la protoboard filtroTablero a otras protoboards o a la fuente).
     // El cable del paso actual del modo «Cable por cable» se ve siempre.
     cableVisible(g) {
       const f = this.filtroCables;
       if (f === 'todos' || g.w.id === this.cableGuiaId) return true;
-      return f === 'propios' ? !!g.tablero : g.tablero === this.filtroTablero;
+      if (f === 'propios') return !!g.tablero;
+      if (f === 'entre') return !g.tablero;
+      if (f === 'salen') return !g.tablero && (g.ta === this.filtroTablero || g.tb === this.filtroTablero);
+      return g.tablero === this.filtroTablero;
     }
     filtrarCables(modo, id) {
-      const b = modo === 'tablero' ? this.doc.boards.find(x => x.id === id) : null;
-      if (modo === 'tablero' && !b) modo = 'todos';
+      const porTablero = modo === 'tablero' || modo === 'salen';
+      const b = porTablero ? this.doc.boards.find(x => x.id === id) : null;
+      if (porTablero && !b) modo = 'todos';
       this.filtroCables = modo; this.filtroTablero = b ? b.id : null;
       const gs = this.geometriaCables();
       if (this.sel && this.sel.tipo === 'cable') {
@@ -145,11 +151,29 @@
       if (modo === 'propios') {
         const n = gs.filter(g => g.tablero).length;
         this.aviso(`Dentro de cada protoboard: se ven ${cables(n)}. Se ocultan ${cables(gs.length - n)} que van entre protoboards o a la fuente`);
+      } else if (modo === 'entre') {
+        const n = gs.filter(g => !g.tablero).length, fuente = gs.filter(g => !g.ta || !g.tb).length;
+        this.aviso(`Entre protoboards: se ven ${cables(n)}, los que faltan después de cablear cada protoboard por separado (${n - fuente} entre protoboards y ${fuente} a la fuente). Se ocultan ${cables(gs.length - n)} internos`);
+      } else if (modo === 'salen') {
+        // La cámara abarca la protoboard y todos sus cables hacia afuera, hasta la otra punta.
+        const lista = gs.filter(g => !g.tablero && (g.ta === b.id || g.tb === b.id));
+        let x0 = b.x - 10, y0 = b.y - 40, x1 = b.x + geo.W + 10, y1 = b.y + geo.H + 20;
+        for (const g of lista) { x0 = Math.min(x0, g.x0); y0 = Math.min(y0, g.y0); x1 = Math.max(x1, g.x1); y1 = Math.max(y1, g.y1); }
+        this.encuadrar(x0, y0, x1, y1, 3);
+        // Cuántos van a cada protoboard, en el orden de las protoboards; la fuente al final.
+        const destino = new Map();
+        for (const g of lista) { const otro = g.ta === b.id ? g.tb : g.ta; destino.set(otro, (destino.get(otro) || 0) + 1); }
+        const orden = [...this.doc.boards.map(x => x.id), null].filter(k => destino.has(k));
+        const partes = orden.map(k => `${k ? corto(this.doc.boards.find(x => x.id === k)) : 'la fuente'} (${destino.get(k)})`);
+        this.aviso(lista.length
+          ? `${corto(b)}: se ven sus ${cables(lista.length)} hacia afuera. Van a: ${partes.join(', ')}. Se ocultan sus cables internos y los de las demás`
+          : `${corto(b)} no tiene cables hacia otras protoboards ni hacia la fuente`, 7000);
       } else if (b) {
         const n = gs.filter(g => g.tablero === b.id).length, salen = gs.filter(g => !g.tablero && (g.ta === b.id || g.tb === b.id)).length;
         this.encuadrar(b.x - 10, b.y - 40, b.x + geo.W + 10, b.y + geo.H + 20, 3);
-        this.aviso(`${(b.nombre || b.id).split(' · ')[0]}: se ven sus ${cables(n)} internos. Se ocultan ${cables(salen)} que la unen con otras protoboards o con la fuente, y los de las demás`);
+        this.aviso(`${corto(b)}: se ven sus ${cables(n)} internos. Se ocultan ${cables(salen)} que la unen con otras protoboards o con la fuente, y los de las demás`);
       }
+      function corto(t) { return (t.nombre || t.id).split(' · ')[0]; }
     }
     // El modo «Cable por cable» no compara contra el diseño (tarda y no aplica), así que no verifica.
     calcularVerif() { return this.modoCables ? S.verifVacia() : S.verificar(this.doc, this.motor); }
@@ -731,11 +755,11 @@
     }
 
     // ------------------------------------------------------------------ Mensajes
-    aviso(txt) {
+    aviso(txt, ms = 3200) {
       const el = document.getElementById('aviso');
       el.textContent = txt; el.classList.add('visible');
       clearTimeout(this.tAviso);
-      this.tAviso = setTimeout(() => el.classList.remove('visible'), 3200);
+      this.tAviso = setTimeout(() => el.classList.remove('visible'), ms);
     }
     ayuda(txt) {
       document.getElementById('estadoTexto').textContent = txt; this.textoAyuda = txt;

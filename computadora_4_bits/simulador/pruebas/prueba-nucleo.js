@@ -100,7 +100,88 @@ for (const [nombre, prog] of Object.entries(S.PROGRAMAS)) {
 }
 console.log(`     Tiempo de las ejecuciones: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
-// 3. El verificador detecta errores de armado.
+// 3. Las pruebas que la guía pide al terminar los pasos intermedios funcionan con el armado de ese paso.
+{
+  const geo = S.geo;
+  const parte = (d, rol) => d.parts.find(p => p.rol === rol);
+  const accion = (d, m, lista) => { for (const a of lista) { const s = S.ejecutarAccion(d, m, a); m.avanzar(s || 0.001); } };
+  const pinesDe = (d, sig) => d.parts.filter(p => p.rol && S.diseno.roles.has(p.rol)).flatMap(p => Object.entries(S.diseno.roles.get(p.rol).nets).filter(([, s]) => s === sig).map(([pin]) => ({ p, pin })));
+  const valor = (d, m, sig) => { const x = pinesDe(d, sig)[0]; return S.leer(m.valorRed(m.redDePin(x.p.id, x.pin))); };
+  const nibble = (d, m, pre) => [0, 1, 2, 3].reduce((a, k) => a | (valor(d, m, `${pre}${k}`) << k), 0);
+  // Cable temporal desde un agujero libre de la tira de la señal hasta el riel + o − de esa mitad de la protoboard.
+  function aRiel(d, sig, pol) {
+    const o = S.ocupacion(d);
+    for (const { p, pin } of pinesDe(d, sig)) {
+      const k = geo.leerClave(S.huella(p).find(h => String(h.pin) === String(pin)).clave);
+      const filas = geo.mitad(k.fila) === 'U' ? ['a', 'b', 'c', 'd', 'e'] : ['j', 'i', 'h', 'g', 'f'];
+      const a = filas.map(f => geo.clave(k.tablero, f, k.col)).find(c => !o.has(c));
+      const b = geo.COLS_RIEL.map(c => geo.clave(k.tablero, (geo.mitad(k.fila) === 'U' ? 'T' : 'B') + pol, c)).find(c => !o.has(c));
+      if (a && b) { d.wires.push({ id: `t${d.wires.length}`, a, b, color: '#e67e22' }); return; }
+    }
+    throw new Error(`No hay agujeros libres para unir ${sig}`);
+  }
+  const pasoPulso = [{ tipo: 'pulsar', rol: '2:PASO', abajo: true }, { tipo: 'esperar', s: 0.02 }, { tipo: 'pulsar', rol: '2:PASO', abajo: false }, { tipo: 'esperar', s: 0.02 }];
+
+  // Paso 2: con PROG en 0 y AUTO en 1 el reloj del sistema oscila; con PROG en 1 no.
+  {
+    const d = S.autoArmar(2), m = new S.Motor(d, { semilla: 11 });
+    const muestras = prog => { parte(d, '2:PROG').props.pos = prog; parte(d, '2:AUTO').props.pos = 1; m.enlazar(); let c = 0, ant = valor(d, m, 'SYSCLK'); for (let i = 0; i < 100; i++) { m.avanzar(0.01); const v = valor(d, m, 'SYSCLK'); if (v !== ant) c++; ant = v; } return c; };
+    const run = muestras(0), prog = muestras(1);
+    ok(run > 4 && prog === 0, `Prueba del paso 2: con PROG en 0 y AUTO en 1, SYSCLK cambia ${run} veces en 1 s; con PROG en 1 se queda quieto (${prog} cambios)`);
+  }
+  // Paso 3: cada pulsación de PASO (con rebotes) avanza el PC en 1.
+  {
+    const d = S.autoArmar(3), m = new S.Motor(d, { semilla: 12 });
+    accion(d, m, [{ tipo: 'slide', rol: '2:AUTO', pos: 0 }, { tipo: 'slide', rol: '2:PROG', pos: 0 }, { tipo: 'esperar', s: 0.02 }]);
+    const pcs = [];
+    for (let k = 0; k < 6; k++) { accion(d, m, pasoPulso); pcs.push(nibble(d, m, 'PC')); }
+    ok(pcs.join() === '1,2,3,4,5,6', `Prueba del paso 3: los LEDs del PC cuentan ${pcs.join(', ')} con 6 pulsaciones de PASO`);
+  }
+  // Paso 4: los interruptores llegan al bus con PROG en 1 y los registros quedan en 0. Con 4 cables temporales
+  // en el bus y /G1 del registro A a GND, un pulso carga 0101; RESET lo borra.
+  {
+    const d = S.autoArmar(4), m = new S.Motor(d, { semilla: 13 });
+    parte(d, '4:DIP DATOS').props.sw = [false, true, false, true]; m.enlazar();
+    const bus = nibble(d, m, 'BUS'), cpu = S.leerCPU(d, m);
+    const ceros = ['MAR', 'IR', 'A', 'B', 'OUT', 'MDR'].every(k => cpu[k] === 0);
+    accion(d, m, [{ tipo: 'slide', rol: '2:PROG', pos: 0 }, { tipo: 'esperar', s: 0.02 }]);
+    aRiel(d, 'BUS0', '+'); aRiel(d, 'BUS1', '-'); aRiel(d, 'BUS2', '+'); aRiel(d, 'BUS3', '-'); aRiel(d, 'nA_LD', '-');
+    m.construir();
+    accion(d, m, pasoPulso);
+    const c2 = S.leerCPU(d, m);
+    accion(d, m, [{ tipo: 'pulsar', rol: '2:RESET', abajo: true }, { tipo: 'esperar', s: 0.02 }, { tipo: 'pulsar', rol: '2:RESET', abajo: false }, { tipo: 'esperar', s: 0.02 }]);
+    const c3 = S.leerCPU(d, m);
+    ok(bus === 0b1010 && ceros && c2.A === 0b0101 && c2.B === 0 && c3.A === 0,
+      `Prueba del paso 4: bus = ${b4(bus)} con los DIP en 1010, registros en 0 (${ceros}); con los cables temporales A carga ${b4(c2.A)} (B sigue en ${b4(c2.B)}) y RESET lo deja en ${b4(c3.A)}`);
+  }
+  // Paso 5: se graban las 16 celdas con PROG en 1. Con PROG en 0 (MAR en 0) y el cable temporal de MEM_RD
+  // pasado de GND a +5 V, el bus muestra la celda 0.
+  {
+    const d = S.autoArmar(5), m = new S.Motor(d, { semilla: 14 });
+    const palabras = [11, 1, 2, 3, 4, 5, 6, 7, 8, 6, 10, 12, 13, 14, 15, 9];
+    accion(d, m, S.accionesProgramar(palabras));
+    const mem = S.leerCPU(d, m).memoria;
+    accion(d, m, [{ tipo: 'slide', rol: '2:PROG', pos: 0 }, { tipo: 'esperar', s: 0.02 }]);
+    const w = d.wires.find(x => x.temporal && x.sig === 'MEM_RD');
+    const k = geo.leerClave(w.b), o = S.ocupacion(d);
+    w.b = geo.COLS_RIEL.map(c => geo.clave(k.tablero, k.fila[0] + '+', c)).find(c => !o.has(c));
+    m.construir();
+    const bus = nibble(d, m, 'BUS');
+    ok(mem.join() === palabras.join() && bus === 11 && !m.diagnostico().some(x => x.nivel === 'error'),
+      `Prueba del paso 5: las 16 celdas quedan grabadas (${mem.map(b4).join(' ')}) y al leer la celda 0 el bus muestra ${b4(bus)}, sin conflictos`);
+  }
+  // Paso 7: los LEDs de fase cuentan 0 a 4 y vuelven a 0.
+  {
+    const d = S.autoArmar(7), m = new S.Motor(d, { semilla: 15 });
+    accion(d, m, S.accionesProgramar(Array(16).fill(0)));
+    accion(d, m, [{ tipo: 'slide', rol: '2:PROG', pos: 0 }, { tipo: 'esperar', s: 0.02 }]);
+    const fases = [];
+    for (let k = 0; k < 7; k++) { accion(d, m, pasoPulso); fases.push(valor(d, m, 'PH0') | (valor(d, m, 'PH1') << 1) | (valor(d, m, 'PH2') << 2)); }
+    ok(fases.join() === '1,2,3,4,0,1,2', `Prueba del paso 7: los LEDs PH0 a PH2 marcan las fases ${fases.join(', ')}`);
+  }
+}
+
+// 4. El verificador detecta errores de armado.
 {
   const d = S.autoArmar(8);
   const m = new S.Motor(d);
@@ -127,7 +208,7 @@ console.log(`     Tiempo de las ejecuciones: ${((Date.now() - t0) / 1000).toFixe
   const conflicto = m.diagnostico().some(x => x.nivel === 'error' && x.texto.startsWith('Conflicto'));
   ok(conflicto, 'El motor marca conflicto eléctrico cuando A0 y B0 tienen valores distintos');
 }
-// 4. Chip con la alimentación invertida se quema.
+// 5. Chip con la alimentación invertida se quema.
 {
   const d = S.docInicial();
   d.parts[0].props.on = true;
@@ -138,7 +219,7 @@ console.log(`     Tiempo de las ejecuciones: ${((Date.now() - t0) / 1000).toFixe
   const m = new S.Motor(d);
   ok(!!m.estado('pc').quemado, `Chip girado al revés se quema: ${m.estado('pc').quemado}`);
 }
-// 5. El 74LS173: carga solo con /G1 y /G2 en 0, CLR borra y la salida se apaga con M o N en 1.
+// 6. El 74LS173: carga solo con /G1 y /G2 en 0, CLR borra y la salida se apaga con M o N en 1.
 {
   const def = S.CHIPS['74173'];
   const c = { st: def.init(() => 0.5) };
@@ -155,7 +236,7 @@ console.log(`     Tiempo de las ejecuciones: ${((Date.now() - t0) / 1000).toFixe
   pines[1] = 0; pines[15] = 1; ev(); const clr = q() === 0;
   ok(cargo && noG1 && noG2 && cargo2 && alta && clr, `74LS173: carga con /G1=/G2=0 (${cargo && cargo2}), retiene con /G1 o /G2 en 1 (${noG1 && noG2}), alta impedancia con M=1 (${alta}), CLR borra (${clr})`);
 }
-// 6. El latch antirrebote: sin latch, un pulsador que rebota da varios pulsos.
+// 7. El latch antirrebote: sin latch, un pulsador que rebota da varios pulsos.
 {
   const d = S.docInicial();
   d.parts[0].props.on = true;
@@ -175,7 +256,7 @@ console.log(`     Tiempo de las ejecuciones: ${((Date.now() - t0) / 1000).toFixe
   ok(pulsos > 5, `Sin antirrebote, 5 pulsaciones cuentan ${pulsos} pulsos (rebote simulado)`);
 }
 
-// 7. Orden de cableado del modo «Cable por cable».
+// 8. Orden de cableado del modo «Cable por cable».
 {
   const ref = S.autoArmar(8);
   const porId = new Map(ref.wires.map(w => [w.id, w]));

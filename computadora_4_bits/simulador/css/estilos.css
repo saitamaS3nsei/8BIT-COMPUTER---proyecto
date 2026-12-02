@@ -30,6 +30,7 @@ select, input[type=text], input[type=number] { background: var(--panel2); border
 #barra .marca .modo { font-size: 11px; background: #2a6b3d; color: #d8ffe2; border-radius: 4px; padding: 1px 6px; margin-left: 4px; vertical-align: 2px; }
 #barra .grupo { display: flex; align-items: center; gap: 3px; padding-left: 6px; border-left: 1px solid var(--borde); }
 #barra button, #barra select { padding: 3px 7px; }
+#barra #filtroCables { max-width: 190px; }
 #barra .chk { display: flex; align-items: center; gap: 3px; color: var(--tenue); }
 #barra .sim #tiempo { color: var(--tenue); min-width: 84px; font-size: 11.5px; }
 #colores { display: inline-flex; gap: 2px; margin: 0 4px; }

@@ -154,7 +154,7 @@
         return { st: 'ok', msg: r.desc, ids: [(h.r || h.c).part.id] };
       }
       if (r.tipo === 'led') {
-        const desc = `LED en ${r.sig} con resistencia a GND`;
+        const desc = `LED en ${r.sig} con resistencia de ${S.ohm(dis.R_LED)} a GND`;
         const x = redSig(r.sig);
         if (x === undefined || x < 0 || redGND === undefined || redGND < 0) return { st: 'pendiente', msg: `${desc} (falta colocar la señal)` };
         for (const e of redLed) {

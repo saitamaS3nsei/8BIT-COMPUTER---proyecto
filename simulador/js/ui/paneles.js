@@ -70,7 +70,9 @@
       $('vistaCables').addEventListener('change', e => { app.vistaCables = e.target.value; app.sucio = true; });
       $('filtroCables').addEventListener('change', e => {
         const v = e.target.value;
-        if (v.startsWith('tablero:')) app.filtrarCables('tablero', v.slice(8)); else app.filtrarCables(v);
+        // Las opciones por protoboard son «tablero:b4» (sus cables internos) y «salen:b4» (sus cables hacia afuera).
+        const m = /^(tablero|salen):(.+)$/.exec(v);
+        if (m) app.filtrarCables(m[1], m[2]); else app.filtrarCables(v);
       });
       $('verFaltantes').addEventListener('change', e => { app.verFaltantes = e.target.checked; app.sucio = true; });
       $('verValores').addEventListener('change', e => { app.verValores = e.target.checked; app.sucio = true; });
@@ -109,14 +111,18 @@
     // (al agregar o renombrar una, al abrir un proyecto o al entrar y salir del modo «Cable por cable»).
     menuFiltroCables() {
       const app = this.app, el = $('filtroCables'), boards = app.doc.boards;
-      if (app.filtroCables === 'tablero' && !boards.some(b => b.id === app.filtroTablero)) { app.filtroCables = 'todos'; app.filtroTablero = null; app.sucio = true; }
+      const porTablero = app.filtroCables === 'tablero' || app.filtroCables === 'salen';
+      if (porTablero && !boards.some(b => b.id === app.filtroTablero)) { app.filtroCables = 'todos'; app.filtroTablero = null; app.sucio = true; }
       const firma = boards.map(b => `${b.id}\n${b.nombre || ''}`).join('\n\n');
       if (firma !== this.firmaFiltro) {
         this.firmaFiltro = firma;
-        el.innerHTML = '<option value="todos">Todos los cables</option><option value="propios">Dentro de cada protoboard</option>' +
-          `<optgroup label="Solo los de una protoboard">${boards.map(b => `<option value="tablero:${esc(b.id)}">${esc(b.nombre || b.id)}</option>`).join('')}</optgroup>`;
+        // Las opciones del segundo grupo dicen «→ otras protoboards» para que, con el menú cerrado, no se confundan con las del primero.
+        const grupo = (pre, titulo, texto) => `<optgroup label="${titulo}">${boards.map(b => `<option value="${pre}:${esc(b.id)}">${esc(texto(b))}</option>`).join('')}</optgroup>`;
+        el.innerHTML = '<option value="todos">Todos los cables</option><option value="propios">Dentro de cada protoboard</option><option value="entre">Entre protoboards</option>' +
+          grupo('tablero', 'Solo los de una protoboard', b => b.nombre || b.id) +
+          grupo('salen', 'De una protoboard hacia las otras', b => `${(b.nombre || b.id).split(' · ')[0]} → otras protoboards`);
       }
-      el.value = app.filtroCables === 'tablero' ? `tablero:${app.filtroTablero}` : app.filtroCables;
+      el.value = app.filtroCables === 'tablero' || app.filtroCables === 'salen' ? `${app.filtroCables}:${app.filtroTablero}` : app.filtroCables;
     }
     refrescarVivo(todo) {
       const app = this.app, m = app.motor;

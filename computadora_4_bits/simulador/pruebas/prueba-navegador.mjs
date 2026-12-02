@@ -177,13 +177,13 @@ try {
   ok(est.alim && (est.qa === 1) === est.led, `El LED sigue a QA del contador (QA = ${est.qa}, LED ${est.led ? 'encendido' : 'apagado'})`);
   // DIP switch: colocar y hacer clic en el interruptor 1.
   await evaluar(`app.cambiarHerramienta('seleccionar')`);
-  const pDip = await itemPaleta('dip8');
+  const pDip = await itemPaleta('dip4');
   await clic(pDip.x, pDip.y);
   d = await enPantalla(25 + 23 * 10, 105);
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: d.x, y: d.y }); await dormir(60);
   await clic(d.x, d.y);
-  const dip = await evaluar(`(() => { const p = app.doc.parts.find(x => x.type === 'dip8'); return p ? { id: p.id, col: p.at.col } : null; })()`);
-  ok(!!dip, `DIP switch colocado (columnas ${dip && dip.col} a ${dip && dip.col + 7})`);
+  const dip = await evaluar(`(() => { const p = app.doc.parts.find(x => x.type === 'dip4'); return p ? { id: p.id, col: p.at.col } : null; })()`);
+  ok(!!dip, `DIP switch colocado (columnas ${dip && dip.col} a ${dip && dip.col + 3})`);
   const lev = await enPantalla(25 + (dip.col - 1) * 10, 105);
   await clic(lev.x, lev.y);
   ok(await evaluar(`app.doc.parts.find(x => x.id === '${dip.id}').props.sw[0] === true`), 'Clic en el interruptor 1 del DIP lo pone en ON');
@@ -270,17 +270,23 @@ try {
   await evaluar(`app.programar('P1_SUMA')`);
   for (let i = 0; i < 40 && await evaluar('!!app.acciones'); i++) await dormir(250);
   const mem = await evaluar(`SIM4.leerCPU(app.doc, app.motor).memoria`);
-  ok(JSON.stringify(mem) === JSON.stringify([0x86, 0x97, 0, 0xd0, 0xe0, 0, 5, 3]), `Memoria programada con los interruptores: ${mem.map(x => (x ?? 0).toString(16).padStart(2, '0')).join(' ')}`);
+  ok(JSON.stringify(mem) === JSON.stringify(await evaluar('SIM4.PROGRAMAS.P1_SUMA.words')), `Memoria programada con los interruptores: ${mem.map(x => (x ?? 0).toString(2).padStart(4, '0')).join(' ')}`);
   await evaluar(`app.doc.parts.find(p => p.rol === '2:POT').props.pos = 0.1; app.motor.enlazar(); app.ejecutar()`);
   for (let i = 0; i < 40 && !(await evaluar('SIM4.leerCPU(app.doc, app.motor).HALTED === 1')); i++) await dormir(250);
   const cpu = await evaluar(`SIM4.leerCPU(app.doc, app.motor)`);
-  ok(cpu.OUT === 8 && cpu.HALTED === 1, `Programa 1 en la interfaz: OUT = ${cpu.OUT}, HALTED = ${cpu.HALTED}`);
+  ok(cpu.OUT === 8 && cpu.HALTED === 1, `Programa 1 en la interfaz: OUT = ${(cpu.OUT ?? 0).toString(2).padStart(4, '0')}, HALTED = ${cpu.HALTED}`);
   const leds = await evaluar(`(() => { const m = app.motor; const sig = SIM4.diseno; const out = []; for (const l of m.leds) { const s = m.estadoLed(l); out.push(s.on ? 1 : 0); } return out.reduce((a, b) => a + b, 0); })()`);
   console.log(`     LEDs encendidos: ${leds}`);
   await dormir(300);
   await captura('4-programa1-terminado.png');
+  await evaluar(`document.querySelector('table.cpu.mem').scrollIntoView({ block: 'center' })`);
+  await dormir(500);
+  const tabla = await evaluar(`[...document.querySelectorAll('table.cpu td[data-cpu], table.cpu.mem td[data-mem]')].map(x => x.textContent)`);
+  ok(tabla.length === 26 && tabla[10].startsWith('1000') && tabla[10].includes('LDA 14') && tabla[24].includes('dato'), `El panel muestra la CPU y las 16 posiciones de memoria (posición 0: «${tabla[10]}», posición 14: «${tabla[24]}»)`);
+  await captura('4b-cpu-y-memoria.png');
+  await evaluar(`document.querySelector('#pest-guia .modos').scrollIntoView({ block: 'start' })`);
   // Acercamiento al registro OUT.
-  await evaluar(`(() => { const p = app.doc.parts.find(x => x.rol === '4:74LS377 OUT'); const c = SIM4.UI.caja(app.doc, p); app.centrarEn(c.x + 120, c.y + 30, 2.6); app.sel = { tipo: 'pieza', id: p.id }; app.paneles.mostrar('props'); })()`);
+  await evaluar(`(() => { const p = app.doc.parts.find(x => x.rol === '4:74LS173 OUT'); const c = SIM4.UI.caja(app.doc, p); app.centrarEn(c.x + 120, c.y + 30, 2.6); app.sel = { tipo: 'pieza', id: p.id }; app.paneles.mostrar('props'); })()`);
   await dormir(400);
   await captura('5-registro-out.png');
   // Punta lógica sobre un agujero del bus.
@@ -298,9 +304,18 @@ try {
     const b4 = app.doc.boards[3]; app.irATablero(b4.id);
     return { nombres, filas: mapa ? mapa.querySelectorAll('li').length : 0, secciones: app.doc.secciones.length };
   })()`);
-  ok(rot.nombres.every(n => / · /.test(n)) && rot.filas === rot.nombres.length && rot.secciones > 12, `Cada protoboard dice qué módulo lleva (${rot.nombres[0]} … ${rot.nombres[11]}) y el mapa de la guía las lista`);
+  ok(rot.nombres.every(n => / · /.test(n)) && rot.filas === rot.nombres.length && rot.secciones > rot.nombres.length, `Cada protoboard dice qué módulo lleva (${rot.nombres[0]} … ${rot.nombres[rot.nombres.length - 1]}) y el mapa de la guía las lista`);
   await dormir(400);
   await captura('3b-protoboard-4-rotulada.png');
+  // Filtro de cables de la barra.
+  const filtro = await evaluar(`(() => {
+    const total = app.geometriaCables().length, vis = () => app.geometriaCables().filter(g => app.cableVisible(g)).length;
+    app.filtrarCables('propios'); const propios = vis();
+    app.filtrarCables('tablero', app.doc.boards[3].id); const uno = vis();
+    app.filtrarCables('todos'); return { total, propios, uno, todos: vis(), opciones: document.querySelectorAll('#filtroCables option').length };
+  })()`);
+  ok(filtro.uno < filtro.propios && filtro.propios < filtro.total && filtro.todos === filtro.total && filtro.opciones === 2 + rot.nombres.length,
+    `El menú de cables filtra: ${filtro.total} en total, ${filtro.propios} dentro de cada protoboard, ${filtro.uno} en la protoboard 4`);
 
   // Modo «Cable por cable».
   const tecla = async (key, shift = false) => {
@@ -314,17 +329,18 @@ try {
     if (!r) throw new Error(`No hay botón ${sel}`);
     await clic(r.x, r.y); await dormir(250);
   };
+  const ref = await evaluar(`(() => { const d = SIM4.autoArmar(8); return { piezas: d.parts.length, cables: d.wires.length, tableros: d.boards.length }; })()`);
   const propio = await evaluar(`JSON.stringify(app.doc)`);
   await evaluar(`app.paneles.mostrar('guia')`);
   await clicBoton('[data-modo="cables"]');
   const m1 = await evaluar(`({ modo: !!app.modoCables, paso: app.modoCables && app.modoCables.paso, cables: app.doc.wires.length, piezas: app.doc.parts.length, total: app.modoCables && app.modoCables.cables.length, clase: document.body.classList.contains('modo-cables'), titulo: document.querySelector('#pest-guia h2').textContent })`);
-  ok(m1.modo && m1.paso === 1 && m1.cables === 0 && m1.piezas === 221 && m1.clase, `«Cable por cable» abre en el paso 1: ${m1.piezas} piezas y ${m1.cables} cables («${m1.titulo}»)`);
+  ok(m1.modo && m1.paso === 1 && m1.cables === 0 && m1.piezas === ref.piezas && m1.clase, `«Cable por cable» abre en el paso 1: ${m1.piezas} piezas y ${m1.cables} cables («${m1.titulo}»)`);
   console.log(`     Total de pasos del modo: ${1 + m1.total} (1 de piezas + ${m1.total} cables)`);
   await dormir(300);
   await captura('3c-cables-paso1-piezas.png');
   await clicBoton('[data-cnav="1"]');
   const m2 = await evaluar(`({ paso: app.modoCables.paso, cables: app.doc.wires.length, guia: app.cableGuiaId, primero: app.modoCables.cables[0].id, titulo: document.querySelector('#pest-guia h2').textContent })`);
-  ok(m2.paso === 2 && m2.cables === 1 && m2.guia === m2.primero && m2.titulo === 'Cable 1 de 901', `«Siguiente» pone el primer cable y lo marca (${m2.titulo})`);
+  ok(m2.paso === 2 && m2.cables === 1 && m2.guia === m2.primero && m2.titulo === `Cable 1 de ${ref.cables}`, `«Siguiente» pone el primer cable y lo marca (${m2.titulo})`);
   for (let i = 0; i < 5; i++) await tecla('ArrowRight');
   const m3 = await evaluar(`({ paso: app.modoCables.paso, cables: app.doc.wires.length })`);
   ok(m3.paso === 7 && m3.cables === 6, 'La flecha → avanza un cable por pulsación (5 pulsaciones: paso 7, 6 cables puestos)');
@@ -348,7 +364,7 @@ try {
   await evaluar(`app.usarControl({ tipo: 'pieza', id: app.doc.parts.find(x => x.rol === '2:AUTO').id, ctl: 'slide' })`);
   await tecla('End');
   const m5 = await evaluar(`({ paso: app.modoCables.paso, cables: app.doc.wires.length, completo: app.verif.pasos.every(p => p.completo), fin: !!document.querySelector('.nota-paso.fin') })`);
-  ok(m5.paso === 902 && m5.cables === 901 && m5.completo && m5.fin, 'Al final (paso 902) están los 901 cables, la guía marca todo completo y muestra la prueba del último módulo');
+  ok(m5.paso === ref.cables + 1 && m5.cables === ref.cables && m5.completo && m5.fin, `Al final (paso ${ref.cables + 1}) están los ${ref.cables} cables, la guía marca todo completo y muestra la prueba del último módulo`);
   await tecla('Home');
   ok(await evaluar('app.modoCables.paso === 1 && app.doc.wires.length === 0'), 'Inicio vuelve al paso 1');
   // Se conserva al recargar.
@@ -370,13 +386,13 @@ try {
   await cdp('Page.navigate', { url: 'file://' + path.join(raiz, 'computadora-armada.html') });
   await dormir(2500);
   const arm = await evaluar(`({ hash: location.hash, tableros: app.doc.boards.length, piezas: app.doc.parts.length, cables: app.doc.wires.length, completo: app.verif.pasos.every(p => p.completo), paso: app.pasoGuia })`);
-  ok(arm.hash === '#completa' && arm.tableros === 12 && arm.completo && arm.paso === 8, `computadora-armada.html abre la computadora completa (${arm.tableros} protoboards, ${arm.piezas} piezas, ${arm.cables} cables, guía en el paso ${arm.paso})`);
+  ok(arm.hash === '#completa' && arm.tableros === ref.tableros && arm.completo && arm.paso === 8, `computadora-armada.html abre la computadora completa (${arm.tableros} protoboards, ${arm.piezas} piezas, ${arm.cables} cables, guía en el paso ${arm.paso})`);
   await evaluar(`window.confirm = () => true; app.doc.parts.find(p => p.rol === '2:POT').props.pos = 0.1; app.motor.enlazar(); app.programar('P2_XOR')`);
   for (let i = 0; i < 40 && await evaluar('!!app.acciones'); i++) await dormir(250);
   await evaluar('app.ejecutar()');
   for (let i = 0; i < 40 && !(await evaluar('SIM4.leerCPU(app.doc, app.motor).HALTED === 1')); i++) await dormir(250);
   const cpu2 = await evaluar('SIM4.leerCPU(app.doc, app.motor)');
-  ok(cpu2.OUT === 0x0a && cpu2.HALTED === 1, `En la computadora armada, 0F XOR 05 da OUT = ${(cpu2.OUT ?? 0).toString(16).toUpperCase().padStart(2, '0')}`);
+  ok(cpu2.OUT === 0x0a && cpu2.HALTED === 1, `En la computadora armada, 1111 XOR 0101 da OUT = ${(cpu2.OUT ?? 0).toString(2).padStart(4, '0')}`);
   await dormir(300);
   await captura('7-computadora-armada.png');
   await evaluar(`app.editar(doc => { doc.wires.pop(); })`);

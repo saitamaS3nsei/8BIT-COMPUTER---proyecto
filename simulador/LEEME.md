@@ -20,9 +20,11 @@ Para ver la computadora ya armada, abre `simulador/computadora-armada.html`. Cad
   - Mantén presionado el botón del ratón sobre un pulsador para pulsarlo.
   - Usa la rueda del ratón sobre la perilla del potenciómetro para girarlo.
 - **Medir** con la Punta lógica (P): pasa el puntero por un agujero para ver si marca 5 V, 0 V, flotante o conflicto. Con un clic fijas la red, y todos sus agujeros y cables se resaltan.
-- **Ver solo los cables de una protoboard** con el menú «Todos los cables» de la barra:
+- **Ver los cables por partes** con el menú «Todos los cables» de la barra:
   - **Dentro de cada protoboard** muestra los cables que tienen las dos puntas en la misma protoboard y oculta los que van de una protoboard a otra o a la fuente.
+  - **Entre protoboards** es lo contrario: muestra solo los cables que van de una protoboard a otra o a la fuente. Son los que faltan después de cablear cada protoboard por separado. En la computadora armada son 269 (267 entre protoboards y 2 de la fuente); los 632 restantes son internos.
   - **Solo los de una protoboard** muestra únicamente los cables con las dos puntas en la protoboard que elijas y lleva la cámara a ella. Oculta los que la unen con otras protoboards o con la fuente.
+  - **De una protoboard hacia las otras** es su complemento: eliges una protoboard y solo se ven sus cables con una punta en ella y la otra en otra protoboard o en la fuente. La cámara abarca la protoboard y las otras puntas de esos cables, y un aviso dice cuántos van a cada protoboard. Sirve para unir las protoboards de una en una, después de cablear cada una por separado.
   - Los cables ocultos tampoco se pueden seleccionar. Funciona en tu armado, en la computadora armada y en el modo «Cable por cable», donde el cable del paso actual se ve siempre.
 - **Ver los pines** de una pieza con doble clic. El panel Pieza muestra, para cada pin, su nombre, a qué señal debe ir y su valor en vivo. También muestra el contenido de los registros y de las celdas de memoria.
 - **Deshacer y rehacer** con Ctrl+Z y Ctrl+Y.

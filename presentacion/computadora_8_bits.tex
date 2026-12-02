@@ -1,0 +1,874 @@
+% Presentación para exponer la computadora de 8 bits: qué es, sus partes y cómo trabajan juntas.
+% Compilar con pdflatex, xelatex, lualatex o tectonic (también en Overleaf). Dos pasadas para la numeración de páginas.
+% Las imágenes de la carpeta img/ son capturas del simulador (simulador/computadora-armada.html).
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{iftex}
+\ifXeTeX
+  \usepackage{fontspec}
+\else\ifLuaTeX
+  \usepackage{fontspec}
+\else
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\fi\fi
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{tikz}
+\usepackage{booktabs}
+\usepackage{array}
+\usetikzlibrary{positioning,arrows.meta,calc,decorations.pathreplacing,shapes.geometric,shapes.gates.logic.US,babel}
+\graphicspath{{img/}}
+
+% ---------------------------------------------------------------- Colores y estilo (los mismos de suma_3_mas_5.tex)
+\definecolor{azul}{HTML}{2F6FD6}
+\definecolor{verde}{HTML}{2E9E4F}
+\definecolor{naranja}{HTML}{E67E22}
+\definecolor{rojodip}{HTML}{C0392B}
+\definecolor{amarillo}{HTML}{FFD60A}
+\definecolor{gris}{HTML}{8B93A3}
+\definecolor{oscuro}{HTML}{23272E}
+\definecolor{claro}{HTML}{F2EEE3}
+\definecolor{bus}{HTML}{C9A400}
+\setbeamercolor{frametitle}{fg=white,bg=oscuro}
+\setbeamercolor{title}{fg=oscuro}
+\setbeamercolor{structure}{fg=azul}
+\setbeamercolor{normal text}{fg=oscuro}
+\setbeamerfont{frametitle}{series=\bfseries,size=\large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{footline}{\hfill\textcolor{gris}{\scriptsize\insertframenumber\ /\ \inserttotalframenumber}\hspace*{4mm}\vspace*{2mm}}
+\setbeamertemplate{frametitle}{\nointerlineskip\begin{beamercolorbox}[wd=\paperwidth,ht=9mm,dp=3mm,leftskip=5mm]{frametitle}\usebeamerfont{frametitle}\insertframetitle\end{beamercolorbox}}
+
+\newcommand{\orden}[1]{\textcolor{azul}{\textbf{#1}}}
+\newcommand{\dato}[1]{\textcolor{verde}{\textbf{#1}}}
+% Nombre de una señal. No se llama \sen porque babel en español ya usa \sen para el seno.
+\newcommand{\senal}[1]{\texttt{#1}}
+\newcommand{\ojo}[1]{\colorbox{amarillo!40}{\parbox{0.92\linewidth}{\raggedright\small #1}}}
+\newcommand{\pie}[1]{\par\smallskip{\centering\scriptsize\textcolor{gris}{#1}\par}}
+
+% ---------------------------------------------------------------- Dibujos reutilizables
+\tikzset{
+  bq/.style={draw=oscuro,fill=white,rounded corners=3pt,minimum height=0.85cm,minimum width=2.2cm,font=\small\bfseries,align=center,inner sep=2pt},
+  dat/.style={-{Latex[length=2.2mm]},line width=1.1pt,naranja},
+  dat2/.style={{Latex[length=2.2mm]}-{Latex[length=2.2mm]},line width=1.1pt,naranja},
+  ctl/.style={-{Latex[length=2mm]},line width=0.9pt,azul},
+  et/.style={font=\tiny,above}
+}
+
+% Ocho casillas con un número binario (bit 7 a la izquierda). #1 color, #2 bits.
+\newcommand{\celdas}[2][azul]{%
+\begin{tikzpicture}[x=0.55cm,y=0.55cm]
+  \foreach \b [count=\i from 0] in {#2} {
+    \ifnum\b=1 \fill[#1!25] (\i,0) rectangle +(0.9,0.9); \fi
+    \draw[#1,line width=0.6pt] (\i,0) rectangle +(0.9,0.9);
+    \node[font=\small\bfseries] at (\i+0.45,0.45) {\b};
+  }
+\end{tikzpicture}}
+% Fila de una tabla de bits: nombre, bits y valor.
+\newcommand{\filabits}[4][verde]{\raisebox{0.2cm}{#2} & \celdas[#1]{#3} & \raisebox{0.2cm}{#4}}
+
+% LEDs OUT7 a OUT0. #1 = estado de cada LED (1 = encendido).
+\newcommand{\ledsout}[1]{%
+\begin{tikzpicture}[x=0.95cm,y=0.95cm,font=\scriptsize]
+  \fill[claro,rounded corners=4pt] (-0.6,-1.25) rectangle (7.6,0.75);
+  \foreach \s [count=\i from 0] in {#1} {
+    \pgfmathtruncatemacro{\n}{7-\i}\pgfmathtruncatemacro{\v}{2^(7-\i)}
+    \ifnum\s=1
+      \fill[red!30] (\i,0.05) circle (0.48);
+      \fill[red!85!white,draw=red!50!black] (\i,0.05) circle (0.3);
+    \else
+      \fill[red!20!black,draw=black] (\i,0.05) circle (0.3);
+    \fi
+    \node at (\i,-0.6) {OUT\n};
+    \node[gris] at (\i,-0.95) {\v};
+  }
+\end{tikzpicture}}
+
+% Diagrama de bloques de toda la computadora.
+\newcommand{\bloques}{%
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \fill[bus,rounded corners=2pt] (-0.13,-3.15) rectangle (0.13,3.15);
+  \node[font=\scriptsize\bfseries,above] at (0,3.15) {BUS · 8 bits};
+  \node[bq,fill=naranja!12,minimum width=2.6cm] (clk) at (-7.1,2.4) {Reloj y reset\\[-1pt]\tiny\normalfont NE555 · 74LS00 · 74LS74};
+  \node[bq] (pc) at (-3.5,2.4) {PC\\[-1pt]\tiny\normalfont contador de programa};
+  \node[bq] (mar) at (-3.5,0.95) {MAR\\[-1pt]\tiny\normalfont dirección (del PC o del IR)};
+  \node[bq,fill=claro,minimum height=1.45cm] (mem) at (-3.5,-0.85) {Memoria\\[-1pt]\tiny\normalfont 8 cajones de 8 bits};
+  \node[bq,fill=rojodip!12] (sw) at (-3.5,-2.6) {Interruptores\\[-1pt]\tiny\normalfont DIP · ESCRIBIR · PROG};
+  \node[bq] (a) at (3.4,2.4) {Registro A\\[-1pt]\tiny\normalfont acumulador};
+  \node[bq] (b) at (3.4,0.95) {Registro B};
+  \node[bq,fill=azul!10,minimum width=1.9cm,minimum height=2.3cm] (alu) at (6.7,1.675) {ALU\\[-1pt]\tiny\normalfont 8 operaciones};
+  \node[bq,minimum width=1.9cm] (fl) at (9.5,1.675) {Banderas\\[-1pt]\tiny\normalfont V N C Z};
+  \node[bq] (out) at (3.4,-0.65) {Registro OUT};
+  \node[bq,fill=red!8,minimum width=1.9cm] (led) at (6.7,-0.65) {LEDs OUT};
+  \node[bq] (ir) at (3.4,-2.3) {Registro IR\\[-1pt]\tiny\normalfont instrucción};
+  \node[bq,fill=verde!12,minimum width=2.6cm] (cu) at (6.9,-2.3) {Unidad de control\\[-1pt]\tiny\normalfont fases T0 a T3};
+  \draw[ctl] (clk) -- node[et] {SYSCLK} (pc);
+  \draw[ctl] (pc) -- (mar);
+  \draw[ctl] (mar) -- (mem);
+  \draw[dat2] (mem.east) -- (-0.13,-0.85);
+  \draw[dat] (sw.east) -- (-0.13,-2.6);
+  \draw[dat2] (0.13,2.4) -- (a.west);
+  \draw[dat] (0.13,0.95) -- (b.west);
+  \draw[dat] (a.east) -- (alu.west |- a.east);
+  \draw[dat] (b.east) -- (alu.west |- b.east);
+  \draw[dat] (alu.south) |- (0.13,0.15);
+  \draw[dat] (alu) -- (fl);
+  \draw[dat] (0.13,-0.65) -- (out.west);
+  \draw[dat] (out) -- (led);
+  \draw[dat] (0.13,-2.3) -- (ir.west);
+  \draw[dat] (ir) -- (cu);
+  \draw[ctl] (fl.south) |- node[pos=0.25,right,font=\tiny] {Z} (cu.east);
+  \node[font=\tiny,text=azul,below=1mm of cu] {señales de control a todas las partes};
+\end{tikzpicture}}
+
+% Las 4 fases en un círculo.
+\newcommand{\fases}{%
+\begin{tikzpicture}[fase/.style={circle,draw=azul,fill=azul!8,line width=1pt,minimum size=1.65cm,align=center,font=\scriptsize}]
+  \node[fase] (t0) at (90:2) {\textbf{T0}\\MAR $\leftarrow$ PC};
+  \node[fase] (t1) at (0:2) {\textbf{T1}\\IR $\leftarrow$ mem\\PC + 1};
+  \node[fase] (t2) at (-90:2) {\textbf{T2}\\MAR $\leftarrow$\\operando};
+  \node[fase,fill=naranja!20,draw=naranja] (t3) at (180:2) {\textbf{T3}\\ejecutar};
+  \foreach \a/\b in {t0/t1,t1/t2,t2/t3,t3/t0} \draw[-{Latex[length=3mm]},line width=1pt,gris] (\a) to[bend left=25] (\b);
+  \node[font=\scriptsize,align=center,gris] at (0,0) {1 pulso\\de reloj\\$=$ 1 fase};
+\end{tikzpicture}}
+
+% ================================================================ Documento
+\title{Computadora de 8 bits en protoboard}
+\subtitle{Las partes que la forman y cómo trabajan juntas}
+\author{}
+\date{}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+  \centering\scalebox{0.8}{\ledsout{0,0,0,0,1,0,0,0}}\par\smallskip
+  {\small\textcolor{gris}{Resultado de 5 + 3 en los LEDs de salida}}
+\end{frame}
+
+% ---------------------------------------------------------------- Presentación general
+\begin{frame}{Qué es}
+  \begin{columns}[c]
+  \column{0.56\textwidth}
+    \begin{itemize}
+      \item Una computadora completa hecha con \textbf{chips 74LS sueltos}, sin microprocesador.
+      \item Trabaja con números de \textbf{8 bits} (de 0 a 255).
+      \item Tiene una \textbf{memoria de 8 cajones}. En ella van el programa y los datos.
+      \item Entiende \textbf{15 instrucciones}: 8 de cálculo y 7 para cargar, guardar, saltar, mostrar y detenerse.
+      \item Se programa a mano con \textbf{interruptores} y muestra todo en \textbf{LEDs}.
+    \end{itemize}
+  \column{0.42\textwidth}
+    \centering
+    \begin{tabular}{@{}lr@{}}
+      \toprule
+      Chips & \textbf{66}\\
+      \quad familia 74LS & 65\\
+      \quad reloj NE555 & 1\\
+      Protoboards de 830 puntos & \textbf{12}\\
+      LEDs & \textbf{41}\\
+      Cables & \textbf{901}\\
+      Alimentación & 5 V\\
+      Consumo estimado & $\approx$ 0.9 A\\\bottomrule
+    \end{tabular}
+    \pie{Protoboards, cables y consumo: según el armado del simulador.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{De qué vamos a hablar}
+  \begin{columns}[T]
+  \column{0.48\textwidth}
+    \begin{enumerate}
+      \item La arquitectura y el bus de datos
+      \item Reloj y reset
+      \item Contador de programa (PC)
+      \item Registros
+      \item Memoria y modo programación
+      \item ALU y banderas
+    \end{enumerate}
+  \column{0.48\textwidth}
+    \begin{enumerate}\setcounter{enumi}{6}
+      \item Las instrucciones
+      \item El ciclo de 4 fases
+      \item Unidad de control
+      \item Un programa paso a paso
+      \item El armado en las protoboards
+      \item Cómo se comprobó
+    \end{enumerate}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Arquitectura general}
+  \centering\resizebox{0.97\linewidth}{!}{\bloques}
+  \vfill\raggedright\small
+  \textcolor{naranja}{\textbf{Naranja}}: datos de 8 bits que pasan por el bus. \textcolor{azul}{\textbf{Azul}}: reloj, direcciones y señales de control.\par\smallskip
+  Es una arquitectura de \textbf{acumulador}: las operaciones usan A y B, y el resultado vuelve a A.
+\end{frame}
+
+\begin{frame}{Las partes, de un vistazo}
+  \centering\small
+  \begin{tabular}{@{}>{\bfseries}l>{\raggedright\arraybackslash}p{0.42\textwidth}>{\raggedright\arraybackslash}p{0.3\textwidth}@{}}
+    \toprule \normalfont Parte & Qué hace & Chips\\\midrule
+    Reloj y reset & Da el ritmo: automático o paso a paso & NE555, 74LS00, 74LS74\\
+    Contador de programa & Indica qué cajón de memoria toca leer & 74LS161\\
+    Bus de datos & 8 hilos compartidos por todas las partes & 3$\times$ 74LS245\\
+    Registros & Guardan A, B, IR, OUT, MAR, MDR y banderas & 7$\times$ 74LS377\\
+    Memoria & 8 cajones de 8 bits & 8$\times$ 74LS374, 2$\times$ 74LS138, 2$\times$ 74LS157\\
+    ALU & Suma, resta y 6 operaciones lógicas & 2$\times$ 74LS283, 8$\times$ 74LS151, compuertas\\
+    Unidad de control & Lee la instrucción y activa las señales & 74LS161, 2$\times$ 74LS138, compuertas\\
+    Entrada y salida & Interruptores, pulsadores y 41 LEDs & ---\\\bottomrule
+  \end{tabular}
+\end{frame}
+
+% ---------------------------------------------------------------- Bus
+\begin{frame}{El bus de datos}
+  \centering
+  \begin{tikzpicture}[x=1cm,y=1cm,
+      buf/.style={draw=oscuro,fill=amarillo!50,isosceles triangle,isosceles triangle apex angle=60,shape border rotate=-90,minimum height=0.42cm,inner sep=0pt},
+      lee/.style={draw=gris,fill=white,rounded corners=2pt,minimum height=0.55cm,minimum width=1.3cm,font=\scriptsize\bfseries}]
+    \fill[bus,rounded corners=2pt] (0,-0.12) rectangle (12.4,0.12);
+    \node[font=\scriptsize\bfseries,anchor=west] at (12.5,0) {BUS};
+    \foreach \x/\t/\s/\e in {1.5/Memoria/74LS374/{/OC},4.6/Registro A/74LS245/{/A\_OUT},7.7/ALU/74LS245/{/ALU\_OUT},10.8/Interruptores/74LS245/{/PROG}} {
+      \node[bq,minimum width=2.3cm,minimum height=0.75cm] at (\x,2.05) {\t\\[-1pt]\tiny\normalfont\s};
+      \draw[line width=0.8pt] (\x,1.67) -- (\x,1.2);
+      \node[buf] at (\x,1.0) {};
+      \draw[line width=0.8pt] (\x,0.8) -- (\x,0.12);
+      \node[font=\tiny,text=azul,anchor=west] at (\x+0.25,1.0) {\e};
+    }
+    \foreach \x/\t in {1.2/A,3.1/B,5.0/IR,6.9/OUT,8.8/MDR,10.9/Memoria} {
+      \draw[-{Latex[length=2mm]},naranja,line width=1pt] (\x,-0.12) -- (\x,-0.8);
+      \node[lee] at (\x,-1.08) {\t};
+    }
+    \node[font=\scriptsize,text=gris,anchor=east] at (-0.1,1.0) {escriben};
+    \node[font=\scriptsize,text=gris,anchor=east] at (-0.1,-1.08) {leen};
+  \end{tikzpicture}
+  \vfill\raggedright\small
+  \begin{itemize}
+    \item Son 8 hilos, uno por bit. Todas las partes los comparten.
+    \item \textbf{Solo una parte escribe a la vez.} Las demás desconectan su salida (salida \textbf{triestado}): ni 0 ni 1.
+    \item La señal de habilitación (en azul) decide quién escribe. La pone la unidad de control.
+    \item Si dos escriben a la vez, una pone 0 y otra 1 en el mismo hilo: hay un corto. Por eso nunca se habilitan dos 74LS245 juntos.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- Reloj
+\begin{frame}{Reloj: el ritmo de la computadora}
+  \centering
+  \scalebox{0.82}{%
+  \begin{tikzpicture}[x=1cm,y=1cm]
+    \node[bq,fill=naranja!12] (r) at (0,1) {NE555\\[-1pt]\tiny\normalfont reloj automático};
+    \node[bq,fill=naranja!12] (p) at (0,-0.6) {PASO\\[-1pt]\tiny\normalfont latch con 74LS00};
+    \node[bq,minimum width=1.6cm,minimum height=2.3cm] (m) at (3.3,0.2) {AUTO\\[2pt]\tiny\normalfont 1: el 555\\[-2pt]\tiny\normalfont 0: PASO};
+    \node[and gate US,draw,logic gate inputs=nn,fill=white,minimum height=0.9cm,minimum width=1.0cm] (y) at (5.9,0.2) {};
+    \node[bq,minimum width=1.7cm] (h) at (4.4,-1.55) {HLT\\[-1pt]\tiny\normalfont 74LS74};
+    \draw[ctl] (r.east) -- node[et] {CLK555} (m.west |- r.east);
+    \draw[ctl] (p.east) -- node[et] {STEP} (m.west |- p.east);
+    \draw[ctl] (m.east |- y.input 1) -- node[et] {CLKsrc} (y.input 1);
+    \draw[ctl] (h.north) |- node[pos=0.75,below,font=\tiny] {/HLT} (y.input 2);
+    \draw[ctl] (y.output) -- ++(1.0,0) node[right,font=\scriptsize\bfseries,align=left] {SYSCLK\\[-1pt]\tiny\normalfont a los registros, al PC\\[-2pt]\tiny\normalfont y al contador de fases};
+  \end{tikzpicture}}
+  \vfill
+  \begin{columns}[c]
+  \column{0.52\textwidth}
+    \footnotesize
+    \begin{itemize}
+      \item El NE555 oscila solo, con $f = 1.44 / ((R_1 + 2R_2)\,C)$. Con $R_1 = 1$\,k$\Omega$, $R_2 = 1$\,k$\Omega$ + potenciómetro de 100\,k$\Omega$ y $C = 1\,\mu$F va de unos \textbf{7 Hz a 480 Hz}.
+      \item Con \textbf{AUTO} en 0, cada pulsación de PASO da un pulso.
+      \item Todos los registros cargan en el \textbf{flanco de subida} de SYSCLK.
+    \end{itemize}
+  \column{0.46\textwidth}
+    \includegraphics[width=\linewidth]{protoboard_1_reloj}
+    \pie{Protoboard 1: 555, potenciómetro, PASO, RESET y AUTO.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Pulsadores sin rebotes, reset y HLT}
+  \begin{columns}[T]
+  \column{0.5\textwidth}
+    \textbf{Antirrebote}\par\smallskip
+    \small Un pulsador real rebota unos milisegundos: un toque da varios pulsos y el programa avanzaría varias fases. Dos NAND del 74LS00 forman un \textbf{latch SR} con un pulsador conmutado.\par\medskip
+    \centering
+    \begin{tikzpicture}[x=1cm,y=1cm,g/.style={nand gate US,draw,logic gate inputs=nn,fill=white,minimum height=0.85cm,minimum width=1.05cm}]
+      \node[g] (n1) at (2,1) {};
+      \node[g] (n2) at (2,-0.75) {};
+      \draw (n1.output) -- ++(0.3,0) coordinate (o1) -- ($(n2.input 1)+(-0.35,0)$) -- (n2.input 1);
+      \draw (n2.output) -- ++(0.3,0) coordinate (o2) -- ($(n1.input 2)+(-0.35,0)$) -- (n1.input 2);
+      \draw (n1.input 1) -- ++(-1.1,0) node[left,font=\scriptsize,align=right] {A: reposo};
+      \draw (n2.input 2) -- ++(-1.1,0) node[left,font=\scriptsize,align=right] {B: al pulsar};
+      \draw[ctl] (o2) -- ++(0.8,0) node[right,font=\scriptsize\bfseries] {STEP};
+    \end{tikzpicture}\par\medskip
+    \begin{tikzpicture}[x=0.8cm,y=0.8cm,font=\scriptsize]
+      \node[anchor=east] at (-0.2,1.25) {pulsador};
+      \draw[line width=0.9pt,red!70!black] (0,1) -- (1,1) -- (1,1.5) -- (1.15,1.5) -- (1.15,1) -- (1.3,1) -- (1.3,1.5) -- (1.42,1.5) -- (1.42,1) -- (1.52,1) -- (1.52,1.5) -- (3.2,1.5) -- (3.2,1) -- (3.3,1) -- (3.3,1.5) -- (3.4,1.5) -- (3.4,1) -- (4.2,1);
+      \node[anchor=east] at (-0.2,0.25) {STEP};
+      \draw[line width=0.9pt,verde] (0,0) -- (1,0) -- (1,0.5) -- (3.2,0.5) -- (3.2,0) -- (4.2,0);
+      \node[red!70!black,anchor=west] at (4.3,1.25) {4 pulsos};
+      \node[verde,anchor=west] at (4.3,0.25) {1 pulso};
+    \end{tikzpicture}
+  \column{0.46\textwidth}
+    \small
+    \textbf{RESET}\par\smallskip
+    Pulsador a GND con 10\,k$\Omega$ a +5 V. La señal \senal{/RESET\_TOTAL} $=$ \senal{/RESET} $\cdot$ \senal{/PROG} pone el PC y la fase en 0 y apaga HLT. También se activa sola en modo programación.\par\bigskip
+    \textbf{HLT (detenerse)}\par\smallskip
+    Un flip-flop del 74LS74 recuerda que se ejecutó HLT. Entonces \senal{SYSCLK} $=$ \senal{CLKsrc} $\cdot$ \senal{/HLT}: el reloj deja de llegar y todo se queda quieto.\par\smallskip
+    El flip-flop cambia cuando el reloj está en 0, así que al detenerse no se cuela un pulso falso.
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- PC
+\begin{frame}{Contador de programa (PC)}
+  \begin{columns}[T]
+  \column{0.52\textwidth}
+    Un \textbf{74LS161} guarda el número del cajón que toca leer. Usa 3 de sus 4 bits: cuenta de 0 a 7.\par\medskip
+    \centering
+    \begin{tikzpicture}[x=0.82cm,font=\scriptsize]
+      \foreach \i/\b in {0/000,1/001,2/010,3/011,4/100,5/101,6/110,7/111} {
+        \node[draw=azul,fill=azul!8,rounded corners=2pt,minimum width=0.66cm,minimum height=0.5cm,font=\ttfamily\scriptsize,inner sep=1pt] (c\i) at (\i,0) {\b};
+        \node[gris,font=\tiny] at (\i,0.48) {\i};
+      }
+      \foreach \i [evaluate=\i as \j using int(\i+1)] in {0,...,6} \draw[-{Latex[length=1.3mm]},gris] (c\i) -- (c\j);
+      \draw[-{Latex[length=1.6mm]},gris] (c7.south) -- ++(0,-0.3) -| node[pos=0.25,below,font=\tiny] {y vuelve a 0} (c0.south);
+    \end{tikzpicture}\par\medskip
+    \raggedright\small
+    Tres LEDs muestran el PC. Avanza en la fase T1, justo después de leer la instrucción.
+  \column{0.46\textwidth}
+    \small
+    \begin{tabular}{@{}ll@{}}
+      \toprule Pin & Conexión\\\midrule
+      CLK & \senal{SYSCLK}\\
+      /CLR & \senal{/RESET\_TOTAL}: vuelve a 0\\
+      ENP, ENT & \senal{PC\_INC}: cuenta (T1)\\
+      /LOAD & \senal{/PC\_LOAD}: salta (JMP, JZ)\\
+      A, B, C & IR0, IR1, IR2: a dónde salta\\
+      QA, QB, QC & PC0, PC1, PC2 y LEDs\\
+      D & GND\\\bottomrule
+    \end{tabular}\par\medskip
+    Para un salto, el PC copia la dirección que viene en la instrucción en vez de sumar 1.
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Registros
+\begin{frame}{Registros: el 74LS377}
+  \begin{columns}[T]
+  \column{0.44\textwidth}
+    \footnotesize
+    Cada registro es un \textbf{74LS377}: 8 flip-flops D con un reloj común. Sus entradas D están unidas al bus.
+    \begin{itemize}
+      \item En el flanco de subida de SYSCLK, \textbf{solo carga si /E vale 0}. Si /E vale 1, conserva lo que tenía.
+      \item La unidad de control elige qué registro carga en cada fase con su señal /E.
+    \end{itemize}
+  \column{0.54\textwidth}
+    \small\centering
+    \resizebox{\linewidth}{!}{%
+    \begin{tabular}{@{}lllc@{}}
+      \toprule Registro & Guarda & Carga con & LEDs\\\midrule
+      A & operando y resultado & \senal{/A\_LD} & 8\\
+      B & segundo operando & \senal{/B\_LD} & ---\\
+      IR & la instrucción actual & \senal{/IR\_LD} & 8\\
+      OUT & el resultado que se ve & \senal{/OUT\_LD} & 8\\
+      MAR & dirección de memoria & \senal{/MAR\_LD} & ---\\
+      MDR & copia del dato leído o escrito & \senal{/MDR\_LD} & ---\\
+      Banderas & V N C Z & \senal{/FLAG\_LD} & 4\\\bottomrule
+    \end{tabular}}
+  \end{columns}
+  \vfill
+  \begin{columns}[c]
+  \column{0.55\textwidth}
+    \includegraphics[width=\linewidth]{protoboard_4_registros}
+  \column{0.43\textwidth}
+    \scriptsize\textcolor{gris}{Protoboard 4: los 74LS245 que llevan A y la ALU al bus, el DIP de datos, los LEDs del bus (arriba) y los de A (abajo). Aquí A vale 0000 1000.}\par\smallskip
+    \scriptsize\textcolor{gris}{Los otros LEDs: PC (3), fases (2). Para ver B, MDR o MAR se mueven LEDs.}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Memoria
+\begin{frame}{Memoria: 8 cajones de 8 bits}
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[x=1cm,y=1cm,sel/.style={font=\tiny,text=azul}]
+    \tikzset{bq/.append style={minimum width=1.9cm,font=\scriptsize\bfseries}}
+    \node[bq,minimum width=1.3cm] (pc) at (0,0.9) {PC};
+    \node[bq,minimum width=1.3cm] (ir) at (0,-0.3) {IR\\[-1pt]\tiny\normalfont bits 2 a 0};
+    \node[bq] (m1) at (2.4,0.3) {74LS157\\[-1pt]\tiny\normalfont PC o IR};
+    \node[sel,above=1pt of m1] {S $=$ ADDR\_SEL (T2)};
+    \node[bq] (mar) at (4.8,0.3) {MAR\\[-1pt]\tiny\normalfont 74LS377};
+    \node[bq,fill=rojodip!12] (dip) at (4.8,-1.5) {DIP de\\[-1pt]dirección};
+    \node[bq] (m2) at (7.2,0.3) {74LS157\\[-1pt]\tiny\normalfont normal o manual};
+    \node[sel,above=1pt of m2] {S $=$ PROG};
+    \node[bq] (rd) at (9.9,1.05) {74LS138\\[-1pt]\tiny\normalfont lectura};
+    \node[sel,above=1pt of rd] {G1 $=$ MEM\_RD};
+    \node[bq] (wr) at (9.9,-0.45) {74LS138\\[-1pt]\tiny\normalfont escritura};
+    \node[sel,below=1pt of wr] {G1 $=$ WE\_PULSE};
+    \node[bq,fill=claro,minimum height=2.3cm,minimum width=1.8cm] (cel) at (13.4,0.3) {8 celdas\\[-1pt]\tiny\normalfont 74LS374};
+    \fill[bus,rounded corners=2pt] (15.05,-1.0) rectangle (15.25,1.6);
+    \node[font=\tiny\bfseries,above] at (15.15,1.6) {BUS};
+    \draw[ctl] (pc.east) -- (m1.west |- pc.east);
+    \draw[ctl] (ir.east) -- (m1.west |- ir.east);
+    \draw[ctl] (m1) -- (mar);
+    \draw[ctl] (mar) -- (m2);
+    \draw[ctl] (dip.east) -| (m2.south);
+    \draw[ctl] (m2.east) -- ++(0.35,0) |- (rd.west);
+    \draw[ctl] (m2.east) -- ++(0.35,0) |- (wr.west);
+    \draw[ctl] (rd.east) -- node[et] {/OC 0 a 7} (cel.west |- rd.east);
+    \draw[ctl] (wr.east) -- node[below,font=\tiny] {CLK 0 a 7} (cel.west |- wr.east);
+    \draw[dat2] (cel.east) -- (15.05,0.3);
+  \end{tikzpicture}}
+  \vfill\raggedright\small
+  \begin{itemize}
+    \item Cada cajón es un \textbf{74LS374}: 8 flip-flops con salida triestado. Sus entradas y salidas van a los mismos hilos del bus.
+    \item El \textbf{74LS138 de lectura} pone en 0 el /OC de un solo cajón: solo ese escribe en el bus.
+    \item El \textbf{74LS138 de escritura} da un pulso en el CLK de un solo cajón: solo ese guarda el dato del bus.
+    \item La dirección sale del PC (para leer la instrucción) o del IR (para el dato). Con PROG en 1, sale del DIP de dirección.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Modo programación: cargar la memoria a mano}
+  \begin{columns}[T]
+  \column{0.5\textwidth}
+    \small
+    Con el interruptor \textbf{PROG en 1}:
+    \begin{enumerate}
+      \item La computadora queda en reset: PC en 0 y fase T0.
+      \item El 74LS245 de los interruptores se conecta al bus (\senal{/OE} $=$ \senal{/PROG}).
+      \item La dirección sale del \textbf{DIP de dirección}.
+      \item Al pulsar y soltar \textbf{ESCRIBIR}, el cajón elegido guarda lo que hay en el \textbf{DIP de datos}.
+    \end{enumerate}
+    \medskip
+    {\footnotesize\senal{WE\_PULSE} $=$ \senal{PROG}$\cdot$\senal{BTN\_WRITE} $+$ \senal{MEM\_WE}$\cdot$\senal{/SYSCLK}}\par\smallskip
+    {\footnotesize\textcolor{gris}{La segunda parte es la escritura que hace STA. ESCRIBIR usa el mismo latch antirrebote que PASO.}}
+  \column{0.48\textwidth}
+    \includegraphics[width=\linewidth]{protoboard_6_memoria}
+    \pie{Protoboard 6: celdas 0 a 4 (74LS374). Las entradas y salidas de cada celda llegan al bus por los cables amarillos.}
+    \medskip
+    \ojo{Al encender, la memoria y los registros tienen valores al azar, como en los chips reales. Por eso se programa después de encender.}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- ALU
+\begin{frame}{ALU: la parte que calcula}
+  \begin{columns}[c]
+  \column{0.64\textwidth}
+    \centering
+    \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[x=1cm,y=1cm,op/.style={draw=oscuro,fill=white,rounded corners=2pt,minimum height=0.62cm,minimum width=3.7cm,font=\scriptsize,align=center,inner sep=1pt}]
+      \node[draw=oscuro,fill=verde!10,rounded corners=3pt,minimum height=5.3cm,minimum width=1.2cm,font=\small\bfseries,align=center] (ab) at (0,0) {A\\[4pt]y\\[4pt]B};
+      \foreach \y/\t/\d [count=\k] in {2.2/{\textbf{Sumador} 2$\times$ 74LS283\\[-2pt]B $\oplus$ SUB con 2$\times$ 74LS86}/{D0 D1},1.2/{\textbf{AND} · 74LS08}/D2,0.4/{\textbf{OR} · 74LS32}/D3,-0.4/{\textbf{XOR} · 2$\times$ 74LS86}/D4,-1.2/{\textbf{NOT} · 74LS04}/D5,-2.15/{\textbf{SHL} y \textbf{SHR}\\[-2pt]solo cables}/{D6 D7}} {
+        \node[op] (o\k) at (3.3,\y) {\t};
+        \draw[dat] (ab.east |- o\k.west) -- (o\k.west);
+        \draw[dat] (o\k.east) -- node[et,text=gris] {\d} (6.4,\y);
+      }
+      \node[draw=oscuro,fill=azul!10,rounded corners=3pt,minimum height=5.3cm,minimum width=1.9cm,font=\small\bfseries,align=center] (mx) at (7.35,0) {8$\times$\\74LS151\\[3pt]\tiny\normalfont uno por bit};
+      \draw[ctl] (7.35,3.4) node[above,font=\tiny] {IR6 IR5 IR4: qué operación} -- (mx.north);
+      \node[bq,font=\scriptsize\bfseries,minimum width=2.0cm] (bf) at (10.2,0.9) {74LS245\\[-1pt]\tiny\normalfont /ALU\_OUT};
+      \node[bq,font=\scriptsize\bfseries,minimum width=2.0cm] (fl) at (10.2,-0.9) {Banderas\\[-1pt]\tiny\normalfont V N C Z};
+      \draw[dat] (mx.east |- bf.west) -- node[et] {RES} (bf.west);
+      \draw[dat] (mx.east |- fl.west) -- (fl.west);
+      \fill[bus,rounded corners=2pt] (11.9,0.2) rectangle (12.1,1.6);
+      \node[font=\tiny\bfseries,above] at (12,1.6) {BUS};
+      \draw[dat] (bf.east) -- (11.9,0.9);
+    \end{tikzpicture}}
+  \column{0.34\textwidth}
+    \small
+    \begin{itemize}
+      \item Todas las operaciones se calculan \textbf{al mismo tiempo}, siempre.
+      \item Un \textbf{74LS151} por bit elige cuál sale. Lo decide el código de la instrucción (IR6, IR5, IR4).
+      \item El resultado entra al bus por un 74LS245 y se guarda en A.
+      \item SHL y SHR no necesitan chips: cada bit se cablea al vecino.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Suma y resta con el mismo sumador}
+  \begin{columns}[T]
+  \column{0.44\textwidth}
+    \small
+    Dos \textbf{74LS283} (de 4 bits cada uno) forman un sumador de 8 bits.\par\medskip
+    Para restar se usa el \textbf{complemento a dos}:
+    \[ A - B = A + \overline{B} + 1 \]
+    \begin{itemize}
+      \item \senal{SUB} $=$ IR4 $\cdot$ /IR5 $\cdot$ /IR6 vale 1 solo en la resta.
+      \item Cada bit de B pasa por una XOR con SUB: si SUB $=$ 1, se invierte.
+      \item SUB también entra como acarreo inicial (C0): ese es el $+1$.
+    \end{itemize}
+  \column{0.54\textwidth}
+    \centering\textbf{Ejemplo: 5 $-$ 3}\par\medskip
+    \begin{tabular}{rll}
+      \filabits{A}{0,0,0,0,0,1,0,1}{5}\\[1mm]
+      \filabits[gris]{B}{0,0,0,0,0,0,1,1}{3}\\[1mm]
+      \filabits[azul]{B invertido}{1,1,1,1,1,1,0,0}{}\\[1mm]
+      \raisebox{0.2cm}{$+$ C0} & \raisebox{0.2cm}{\hspace{3.85cm}\textbf{1}} & \\[1mm]
+      \filabits[red]{\textbf{A $-$ B}}{0,0,0,0,0,0,1,0}{\textbf{2}}\\
+    \end{tabular}\par\medskip
+    \raggedright\scriptsize\textcolor{gris}{5 + 252 + 1 $=$ 258: no cabe en 8 bits. Quedan los 8 bits de abajo (2) y el bit que sobra sale como acarreo: C $=$ 1, no hubo préstamo.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Las 8 operaciones de la ALU}
+  \centering\small
+  \begin{tabular}{@{}cllc@{}}
+    \toprule Código & Operación & Qué hace & Con A $=$ \texttt{0000 1111} y B $=$ \texttt{0000 0101}\\\midrule
+    \texttt{0000} & \orden{ADD} & A + B & \texttt{0001 0100}\\
+    \texttt{0001} & \orden{SUB} & A $-$ B & \texttt{0000 1010}\\
+    \texttt{0010} & \orden{AND} & 1 si los dos bits son 1 & \texttt{0000 0101}\\
+    \texttt{0011} & \orden{OR} & 1 si alguno es 1 & \texttt{0000 1111}\\
+    \texttt{0100} & \orden{XOR} & 1 si son distintos & \texttt{0000 1010}\\
+    \texttt{0101} & \orden{NOT} & invierte A & \texttt{1111 0000}\\
+    \texttt{0110} & \orden{SHL} & corre A a la izquierda ($\times 2$) & \texttt{0001 1110}\\
+    \texttt{0111} & \orden{SHR} & corre A a la derecha ($\div 2$) & \texttt{0000 0111}\\\bottomrule
+  \end{tabular}
+  \vfill
+  \begin{columns}[c]
+  \column{0.55\textwidth}
+    \includegraphics[width=\linewidth]{protoboard_8_alu}
+  \column{0.43\textwidth}
+    \scriptsize\textcolor{gris}{Protoboard 8: tres 74LS86 (XOR), los dos 74LS283 del sumador, un 74LS32 y un 74LS08. La ALU va de la protoboard 7 a la 11.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Banderas: V N C Z}
+  \footnotesize
+  \begin{tabular}{@{}c>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.38\textwidth}>{\raggedright\arraybackslash}p{0.27\textwidth}@{}}
+    \toprule & Significa & Se obtiene con & Ejemplo (probado en Logisim)\\\midrule
+    \textbf{Z} & el resultado es 0 & las 8 salidas invertidas del 74LS151 en un 74LS30 (NAND de 8) y un inversor & FF + 01 $=$ 00: Z $=$ 1 y C $=$ 1\\[2pt]
+    \textbf{N} & el resultado es negativo & el bit 7 del resultado & 3 $-$ 5 $=$ FE ($-2$): N $=$ 1\\[2pt]
+    \textbf{C} & acarreo (en la resta: no hubo préstamo) & la salida C4 del segundo 74LS283 & FF + 01: C $=$ 1\\[2pt]
+    \textbf{V} & desbordamiento con signo & \senal{/(A7 $\oplus$ Bx7) $\cdot$ (A7 $\oplus$ S7)} & 7F + 01 $=$ 80: V $=$ 1 y N $=$ 1\\\bottomrule
+  \end{tabular}
+  \vfill
+  \begin{itemize}
+    \item Se guardan en un 74LS377 solo cuando se ejecuta una operación de la ALU (\senal{/FLAG\_LD}). Cuatro LEDs las muestran.
+    \item Z y N valen para las 8 operaciones. C y V solo tienen sentido después de ADD y SUB.
+    \item La instrucción \orden{JZ} mira la bandera Z para decidir si salta.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- Instrucciones
+\begin{frame}{Las instrucciones}
+  \centering
+  \begin{tikzpicture}[x=0.85cm,y=0.85cm]
+    \foreach \b [count=\i from 0] in {1,0,0,0,0,1,1,0} {
+      \ifnum\i<4 \def\c{azul}\else\ifnum\i=4 \def\c{gris}\else\def\c{naranja}\fi\fi
+      \draw[\c,line width=1pt,fill=\c!10] (\i,0) rectangle +(0.9,0.9);
+      \node[font=\bfseries] at (\i+0.45,0.45) {\b};
+      \pgfmathtruncatemacro{\n}{7-\i}
+      \node[gris,font=\tiny] at (\i+0.45,1.15) {IR\n};
+    }
+    \draw[decorate,decoration={brace,amplitude=5pt,mirror},line width=0.8pt] (0,-0.12) -- (3.9,-0.12) node[midway,below=7pt,azul,font=\small\bfseries] {qué instrucción};
+    \draw[decorate,decoration={brace,amplitude=5pt,mirror},line width=0.8pt] (4,-0.12) -- (4.9,-0.12) node[midway,below=7pt,gris,font=\scriptsize] {sin uso};
+    \draw[decorate,decoration={brace,amplitude=5pt,mirror},line width=0.8pt] (5,-0.12) -- (7.9,-0.12) node[midway,below=7pt,naranja,font=\small\bfseries] {cajón (0 a 7)};
+    \node[font=\large\bfseries,anchor=west] at (8.6,0.45) {$=$ LDA 6};
+  \end{tikzpicture}
+  \vfill\small
+  \begin{tabular}{@{}cll@{\hspace{8mm}}cll@{}}
+    \toprule Código & Instrucción & Qué hace & Código & Instrucción & Qué hace\\\midrule
+    \texttt{0}--\texttt{7} & \orden{ADD} \ldots\ \orden{SHR} & operación de la ALU & \texttt{B} & \orden{JMP n} & salta al cajón n\\
+    \texttt{8} & \orden{LDA n} & A $\leftarrow$ cajón n & \texttt{C} & \orden{JZ n} & salta si Z $=$ 1\\
+    \texttt{9} & \orden{LDB n} & B $\leftarrow$ cajón n & \texttt{D} & \orden{OUT} & OUT $\leftarrow$ A\\
+    \texttt{A} & \orden{STA n} & cajón n $\leftarrow$ A & \texttt{E} & \orden{HLT} & detiene el reloj\\\bottomrule
+  \end{tabular}\par\medskip
+  \raggedright
+  El bit \textbf{IR7} separa los dos grupos: 0 $=$ operación de la ALU, 1 $=$ las demás. El código \texttt{F} no se usa.
+\end{frame}
+
+\begin{frame}{El ciclo de instrucción: 4 fases}
+  \begin{columns}[c]
+  \column{0.44\textwidth}
+    \centering\fases
+  \column{0.54\textwidth}
+    \small
+    \begin{description}
+      \item[T0] El MAR copia el PC: se elige el cajón de la instrucción.
+      \item[T1] La instrucción pasa de la memoria al IR por el bus. El PC suma 1.
+      \item[T2] El MAR copia el operando del IR (bits 2 a 0): el cajón del dato.
+      \item[T3] Se ejecuta la instrucción.
+    \end{description}
+    \medskip
+    T0 y T1 son la \textbf{búsqueda} (fetch), T2 la \textbf{decodificación} y T3 la \textbf{ejecución}.\par\smallskip
+    Todas las instrucciones duran 4 pulsos de reloj. Dos LEDs (PH1 y PH0) muestran la fase.
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Control
+\begin{frame}{Unidad de control}
+  \centering
+  \resizebox{0.78\linewidth}{!}{%
+  \begin{tikzpicture}[x=1cm,y=1cm]
+    \tikzset{bq/.append style={font=\scriptsize\bfseries,minimum width=2.1cm}}
+    \node[bq] (cnt) at (0,1.1) {74LS161\\[-1pt]\tiny\normalfont contador de fases};
+    \node[bq] (dph) at (3.6,1.1) {74LS138\\[-1pt]\tiny\normalfont fases};
+    \node[bq,minimum width=1.5cm] (ir) at (0,-0.9) {IR\\[-1pt]\tiny\normalfont bits 7 a 4};
+    \node[bq] (dins) at (3.6,-0.9) {74LS138\\[-1pt]\tiny\normalfont instrucción};
+    \node[bq,fill=verde!12,minimum height=3.3cm,minimum width=2.2cm] (g) at (7.6,0.1) {Compuertas\\[-1pt]\tiny\normalfont 74LS00, 04, 08 y 32};
+    \draw[ctl] (-1.9,1.1) node[left,font=\tiny] {SYSCLK} -- (cnt.west);
+    \draw[ctl] (cnt) -- node[et] {QA QB} (dph);
+    \draw[ctl] (dph.east) -- node[et] {/T0 a /T3} (g.west |- dph.east);
+    \draw[ctl] (ir) -- node[et] {IR7 a IR4} (dins);
+    \draw[ctl] (dins.east) -- node[et] {/LDA a /HLT} (g.west |- dins.east);
+    \draw[ctl] (ir.south) -- ++(0,-0.75) -| node[pos=0.25,below,font=\tiny] {ALU $=$ /IR7} ($(g.south west)+(0.5,0)$);
+    \draw[ctl] (5.6,2.4) node[left,font=\tiny] {Z (banderas)} -| ($(g.north west)+(0.5,0)$);
+    \node[font=\tiny,align=left,anchor=west] (sig) at (9.3,0.1) {/MAR\_LD · ADDR\_SEL\\MEM\_RD · /IR\_LD · PC\_INC\\/A\_LD · /B\_LD · /OUT\_LD\\/A\_OUT · /ALU\_OUT\\MEM\_WE · /MDR\_LD\\/FLAG\_LD · /PC\_LOAD\\HLT\_SET};
+    \draw[ctl] (g.east) -- (sig.west);
+  \end{tikzpicture}}
+  \vfill
+  \begin{columns}[c]
+  \column{0.56\textwidth}
+    \footnotesize
+    \begin{itemize}
+      \item Un contador cuenta las fases 0 a 3 y un 74LS138 las convierte en 4 líneas, con una sola activa.
+      \item Otro 74LS138 decodifica la instrucción cuando IR7 $=$ 1. Las de la ALU no se decodifican: van directo al 74LS151.
+      \item Las compuertas combinan fase e instrucción y dan las 15 señales.
+    \end{itemize}
+  \column{0.42\textwidth}
+    \includegraphics[width=\linewidth]{protoboard_12_control}
+    \pie{Protoboard 12: compuertas y LEDs de fase.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Ecuaciones de las señales de control}
+  \small
+  \begin{columns}[T]
+  \column{0.48\textwidth}
+    \begin{tabular}{@{}ll@{}}
+      \toprule Señal & Se activa en\\\midrule
+      \senal{MAR\_LD} & T0 $+$ T2\\
+      \senal{ADDR\_SEL} & T2\\
+      \senal{MEM\_RD} & T1 $+$ T3 $\cdot$ (LDA $+$ LDB)\\
+      \senal{IR\_LD}, \senal{PC\_INC} & T1\\
+      \senal{A\_LD} & T3 $\cdot$ (LDA $+$ ALU)\\
+      \senal{B\_LD} & T3 $\cdot$ LDB\\
+      \senal{A\_OUT} & T3 $\cdot$ (STA $+$ OUT)\\
+      \senal{MDR\_LD} & MEM\_RD $+$ MEM\_WE\\\bottomrule
+    \end{tabular}
+  \column{0.48\textwidth}
+    \begin{tabular}{@{}ll@{}}
+      \toprule Señal & Se activa en\\\midrule
+      \senal{ALU\_OUT} & T3 $\cdot$ ALU\\
+      \senal{FLAG\_LD} & T3 $\cdot$ ALU\\
+      \senal{MEM\_WE} & T3 $\cdot$ STA\\
+      \senal{OUT\_LD} & T3 $\cdot$ OUT\\
+      \senal{PC\_LOAD} & T3 $\cdot$ (JMP $+$ JZ $\cdot$ Z)\\
+      \senal{HLT\_SET} & T3 $\cdot$ HLT\\\bottomrule
+    \end{tabular}
+  \end{columns}
+  \vfill
+  \begin{itemize}
+    \item Un «$\cdot$» es una AND y un «$+$» es una OR.
+    \item Casi todas se usan activas en bajo (\senal{/A\_LD}, \senal{/ALU\_OUT}\ldots). Por eso se arman con \textbf{NAND} (74LS00): la salida ya sale invertida.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Ejemplo: LDA 6, fase por fase}
+  \small
+  Al empezar, el PC vale 0 y el cajón 0 tiene \texttt{1000 0110} (\orden{LDA 6}). El cajón 6 tiene el número \dato{5}.
+  \medskip
+  \centering\footnotesize
+  \begin{tabular}{@{}c>{\raggedright\arraybackslash}p{0.3\textwidth}>{\raggedright\arraybackslash}p{0.58\textwidth}@{}}
+    \toprule Fase & Señales activas & Qué pasa\\\midrule
+    T0 & \senal{MAR\_LD} & El MAR copia el PC: dirección 0\\[2pt]
+    T1 & \senal{MEM\_RD}, \senal{IR\_LD}, \senal{PC\_INC}, \senal{MDR\_LD} & El cajón 0 sale al bus y entra al IR: \texttt{1000 0110}. El PC pasa a 1\\[2pt]
+    T2 & \senal{MAR\_LD}, \senal{ADDR\_SEL} & El MAR copia los bits 2 a 0 del IR: dirección 6\\[2pt]
+    T3 & \senal{MEM\_RD}, \senal{A\_LD}, \senal{MDR\_LD} & El cajón 6 sale al bus y entra a A: A $=$ \texttt{0000 0101}\\\bottomrule
+  \end{tabular}
+  \vfill\raggedright
+  Las demás instrucciones hacen lo mismo en T0, T1 y T2. Solo cambia T3:
+  \begin{itemize}
+    \item \orden{ADD}: la ALU sale al bus (\senal{ALU\_OUT}) y entra a A (\senal{A\_LD}); se guardan las banderas.
+    \item \orden{STA n}: A sale al bus (\senal{A\_OUT}) y se escribe en el cajón n (\senal{MEM\_WE}).
+    \item \orden{JZ n}: si Z $=$ 1, el PC carga n (\senal{PC\_LOAD}). Si no, sigue con el siguiente cajón.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- Programa
+\begin{frame}{Un programa: 5 + 3}
+  \begin{columns}[T]
+  \column{0.42\textwidth}
+    \centering\small
+    \begin{tabular}{@{}clll@{}}
+      \toprule Cajón & Contenido & Hex & Qué es\\\midrule
+      0 & \texttt{1000 0110} & 86 & \orden{LDA 6}\\
+      1 & \texttt{1001 0111} & 97 & \orden{LDB 7}\\
+      2 & \texttt{0000 0000} & 00 & \orden{ADD}\\
+      3 & \texttt{1101 0000} & D0 & \orden{OUT}\\
+      4 & \texttt{1110 0000} & E0 & \orden{HLT}\\
+      5 & \texttt{0000 0000} & 00 & sin uso\\
+      6 & \texttt{0000 0101} & 05 & \dato{el 5}\\
+      7 & \texttt{0000 0011} & 03 & \dato{el 3}\\\bottomrule
+    \end{tabular}\par\medskip
+    \raggedright\scriptsize
+    El programa y los datos están en la misma memoria. La computadora ejecuta desde el cajón 0; los cajones 6 y 7 solo se leen.
+  \column{0.56\textwidth}
+    \footnotesize
+    \begin{enumerate}
+      \item PROG en 1 y se escriben los 8 cajones con los DIP y ESCRIBIR.
+      \item PROG en 0. Con AUTO en 1 corre solo; con AUTO en 0, cada PASO es una fase.
+      \item Termina en 19 pulsos: 4 por cada una de las 4 primeras instrucciones y 3 del HLT, que detiene el reloj.
+    \end{enumerate}
+    \smallskip
+    \includegraphics[width=0.92\linewidth]{protoboard_5_out}
+    \pie{Protoboard 5 al terminar. OUT $=$ \texttt{0000 1000}: solo OUT3, que vale 8. El IR guarda HLT.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Los programas de prueba}
+  \centering\small
+  \begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.42\textwidth}ll@{}}
+    \toprule Programa & Qué prueba & OUT esperado & Banderas\\\midrule
+    1 · Suma & 5 + 3 & \texttt{0000 1000} & ---\\
+    2 · Lógicas & 0F AND / OR / XOR 05 (solo cambia el cajón 2) & \texttt{05} / \texttt{0F} / \texttt{0A} & ---\\
+    3 · JZ salta & E0 $-$ E0 $=$ 0, y JZ salta al cajón 6 & \texttt{0000 0000} & Z\\
+    3 · JZ no salta & resultado distinto de 0: JZ no salta & \texttt{1110 0000} & ---\\
+    STA y LDA & guarda A en memoria y lo vuelve a leer & \texttt{54} & ---\\
+    JMP & salto sin condición & \texttt{2A} & ---\\
+    NOT, SHL, SHR & las tres en un mismo programa & \texttt{70} & ---\\
+    Overflow & 7F + 01 & \texttt{80} & V, N\\
+    Resta negativa & 3 $-$ 5 & \texttt{FE} & N\\
+    Acarreo y cero & FF + 01 & \texttt{00} & C, Z\\\bottomrule
+  \end{tabular}
+  \vfill\raggedright
+  Los programas 1, 2 y 3 son los que pide el proyecto. Los demás prueban el resto de instrucciones y las banderas.\par\smallskip
+  \textbf{Los 12 casos pasan} en Logisim, chip por chip, y en el simulador de protoboard.
+\end{frame}
+
+% ---------------------------------------------------------------- Armado
+\begin{frame}{El armado: 12 protoboards}
+  \begin{columns}[c]
+  \column{0.34\textwidth}
+    \centering\includegraphics[width=\linewidth]{simulador_completa}
+    \pie{La computadora completa en el simulador.}
+  \column{0.64\textwidth}
+    \centering
+    \resizebox{\linewidth}{!}{%
+    \begin{tabular}{@{}rll@{}}
+      \toprule & Módulo & Qué lleva\\\midrule
+      1 & Reloj y reset & NE555, HLT, AUTO, PASO, RESET\\
+      2 & PC y registros & PC, 2 registros, PROG, LEDs del PC\\
+      3 & Registros y bus & 4 registros, buffer de los interruptores\\
+      4 & Registros y bus & buffers de A y ALU, DIP de datos, LEDs bus y A\\
+      5 & Registros y memoria & decodificadores, LEDs IR y OUT\\
+      6 & Memoria & celdas 0 a 4\\
+      7 & Memoria y ALU & celdas 5 a 7, DIP de dirección, ESCRIBIR\\
+      8 & ALU & sumador y XOR de la resta\\
+      9 & ALU & 3 multiplexores 74LS151\\
+      10 & ALU & 5 multiplexores 74LS151, detector de cero\\
+      11 & ALU y control & banderas, fases, decodificador, LEDs V N C Z\\
+      12 & Unidad de control & compuertas y LEDs de fase\\\bottomrule
+    \end{tabular}}
+    \pie{Así las reparte el simulador. La franja de color sobre cada protoboard indica el paso del plan.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Materiales}
+  \begin{columns}[T]
+  \column{0.54\textwidth}
+    \centering
+    \resizebox{\linewidth}{!}{%
+    \begin{tabular}{@{}rll@{}}
+      \toprule & Chip & Uso\\\midrule
+      8 & 74LS374 & memoria\\
+      8 & 74LS151 & selector de la ALU\\
+      7 & 74LS377 & registros\\
+      6 & 74LS08, 74LS32 & compuertas AND y OR\\
+      5 & 74LS00, 74LS04, 74LS86 & NAND, NOT y XOR\\
+      4 & 74LS138 & decodificadores\\
+      3 & 74LS245 & buffers del bus\\
+      2 & 74LS161, 74LS157, 74LS283 & contadores, selectores, sumador\\
+      1 & 74LS30, 74LS74, NE555 & cero, HLT, reloj\\\midrule
+      \textbf{66} & \textbf{chips en total} & \\\bottomrule
+    \end{tabular}}
+  \column{0.44\textwidth}
+    \footnotesize
+    \begin{itemize}
+      \item \textbf{41 LEDs} con 41 resistencias de 330\,$\Omega$: bus, A, IR, OUT (8 cada uno), PC (3), fases (2) y banderas (4).
+      \item 16 resistencias de 10\,k$\Omega$: reset, latches y DIP. Para el reloj: 2 de 1\,k$\Omega$ y un potenciómetro de 100\,k$\Omega$.
+      \item 40 condensadores de 100\,nF de desacople, junto a los chips.
+      \item DIP de 8 y de 4, 2 interruptores deslizantes, 2 pulsadores conmutados y 1 pulsador.
+      \item Cable rojo (+5 V), negro (GND), amarillo (bus) y azul (control).
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Alimentación y reglas de montaje}
+  \begin{columns}[T]
+  \column{0.5\textwidth}
+    \textbf{Alimentación}
+    \small
+    \begin{itemize}
+      \item Fuente de laboratorio a \textbf{5.0 V} con límite de \textbf{2 A}. Nunca más de 5.25 V.
+      \item Consumo estimado con todo encendido: unos \textbf{0.9 A}.
+      \item Los rieles de todas las protoboards van unidos. En la última protoboard debe seguir habiendo 4.75 V o más.
+      \item Opcional: fuente propia con transformador de 12 V, puente de diodos, 4700\,$\mu$F y regulador 7805 con disipador.
+    \end{itemize}
+  \column{0.48\textwidth}
+    \textbf{Reglas}
+    \small
+    \begin{itemize}
+      \item Ninguna entrada al aire: un 74LS la lee como 1. Las que no se usan van a GND.
+      \item Un condensador de 100\,nF pegado a cada chip grande.
+      \item Apagar la fuente antes de mover cables.
+      \item Armar por módulos, en el orden del plan, y no seguir hasta que pase la prueba de cada paso.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Verificación
+\begin{frame}{Cómo se comprobó el diseño}
+  \small
+  \begin{tabular}{@{}>{\bfseries}l>{\raggedright\arraybackslash}p{0.6\textwidth}l@{}}
+    \toprule \normalfont Herramienta & Qué se comprobó & Resultado\\\midrule
+    Logisim Evolution & El circuito chip por chip, con los mismos pines del datasheet. Cada prueba carga la memoria con los interruptores, como a mano & 12 de 12\\[2pt]
+    Simulador de protoboard & El armado real: 220 piezas y 901 cables en 12 protoboards, con alimentación, rebotes y LEDs & 12 de 12\\[2pt]
+    Proteus & Guía para dibujar el esquema con la tabla de pines & ---\\\bottomrule
+  \end{tabular}
+  \vfill
+  El simulador también sirve para armar la protoboard física:
+  \begin{itemize}
+    \item Una \textbf{guía de 8 pasos} revisa cada conexión contra el diseño y marca lo que falta.
+    \item El modo \textbf{«Cable por cable»} recorre los 901 cables en orden, con el agujero de cada punta y el largo de corte.
+    \item Se puede ver \textbf{solo los cables de una protoboard} para cablearla aparte.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Lo que salió en el camino}
+  \small
+  \begin{itemize}
+    \item \textbf{Error en el plan.} Usaba IR0 a IR2 como código de operación. La simulación mostró que el código está en IR7 a IR4 y la dirección en IR2 a IR0.
+    \item \textbf{Cuántas compuertas.} El conteo real salió de la simulación: 5$\times$ 74LS00, 5$\times$ 74LS04, 6$\times$ 74LS08, 6$\times$ 74LS32 y 5$\times$ 74LS86. En total, 66 chips.
+    \item \textbf{Rebotes.} Sin el latch, una pulsación de PASO da varios pulsos. En el simulador se ve a velocidad $\times$ 0.01.
+    \item \textbf{Escritura en memoria.} Funciona, pero el dato del bus tiene que seguir estable unos nanosegundos después del flanco. Si en la protoboard aparecen escrituras erráticas, es lo primero que hay que revisar.
+    \item \textbf{El bus.} Dos 74LS245 activos a la vez hacen un corto. Las señales de control garantizan que nunca pase.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Requisitos del proyecto}
+  \vfill\centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}rll@{\hspace{6mm}}rll@{}}
+    \toprule & Requisito & Dónde & & Requisito & Dónde\\\midrule
+    1 & Reloj y RESET & NE555, latch & 8 & Suma y resta & 74LS283 y XOR\\
+    2 & PC de 0 a 7 & 74LS161 & 9 & 3 operaciones lógicas & AND, OR, XOR, NOT\\
+    3 & Leer instrucciones de memoria & 74LS374, 74LS138 & 10 & Control que decodifica & 74LS138 y compuertas\\
+    4 & Registro IR & 74LS377 & 11 & Ciclo fetch, decode, execute & fases T0 a T3\\
+    5 & Registros A y B & 74LS377 & 12 & Tres programas de prueba & modo PROG\\
+    6 & Bus de 8 bits & 74LS245 & 13 & Resultado en LEDs & registro OUT\\
+    7 & Direccionamiento con DEMUX & 74LS138 & 14 & Documentación & plan, tablas y diagramas\\\bottomrule
+  \end{tabular}}
+  \vfill
+\end{frame}
+
+\begin{frame}{Resumen}
+  \begin{columns}[c]
+  \column{0.55\textwidth}
+    \begin{itemize}
+      \item Un \textbf{bus} de 8 bits une todas las partes; solo una escribe a la vez.
+      \item El \textbf{PC} dice qué cajón leer; la \textbf{memoria} guarda programa y datos.
+      \item La \textbf{ALU} calcula las 8 operaciones a la vez y un multiplexor elige una.
+      \item La \textbf{unidad de control} repite 4 fases y activa las señales de cada instrucción.
+      \item Todo está hecho con \textbf{66 chips} y se comprobó con 12 programas.
+    \end{itemize}
+  \column{0.43\textwidth}
+    \centering\resizebox{\linewidth}{!}{\bloques}
+    \vspace{1cm}
+    {\Large\bfseries ¿Preguntas?}
+  \end{columns}
+\end{frame}
+
+\end{document}

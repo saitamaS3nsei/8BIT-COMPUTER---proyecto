@@ -32,13 +32,13 @@
     {
       n: 4, titulo: 'Registros y bus',
       desc: 'Los registros MAR, IR, A, B, OUT y MDR son 74LS173 de 4 bits: cargan con el flanco de subida de SYSCLK cuando /G1 vale 0, y se borran con el reset (CLR en 1). Sus salidas quedan siempre activas (M y N a GND). Un 74LS157 elige qué entra al MAR: el PC (fases T0 y T2) o el bus (fase T3, el operando). Los tres 74LS245 ponen en el bus los interruptores de datos, el registro A o la ALU; de cada uno se usan 4 de sus 8 canales. Nunca deben estar dos activos a la vez.',
-      prueba: 'Con PROG en 1, el valor de los interruptores de datos aparece en los LEDs del bus. Para cargar un registro a mano, une su pin 9 (/G1) a GND un momento y da un pulso de reloj con PROG en 0.',
+      prueba: 'Con PROG en 1, el valor de los interruptores de datos aparece en los LEDs del bus y todos los registros quedan en 0000 (el reset los borra). Para probar que un registro carga: pon PROG en 0, une con cables temporales BUS0 y BUS2 a +5 V y BUS1 y BUS3 a GND (con PROG en 0 nadie más maneja el bus), une el pin 9 (/G1) del registro a GND y pulsa PASO. Sus LEDs deben mostrar 0101; RESET los vuelve a 0000. Quita los cables temporales al terminar.',
       notas: ['En cada 74LS245 los pines 6 a 9 (A5 a A8) van a GND y los pines 11 a 14 (B5 a B8) quedan sin conectar.']
     },
     {
       n: 5, titulo: 'Memoria',
       desc: 'Dieciséis 74LS173 son las 16 posiciones de memoria de 4 bits. Un 74LS157 elige la dirección: el MAR o los interruptores de dirección. Dos 74LS138 decodifican los bits ADDR0 a ADDR2: uno elige qué celda se lee (pines M) y el otro cuál se escribe (pines /G1). El bit ADDR3 elige la mitad: va a los pines N y /G2 de las celdas 0 a 7, e invertido (nADDR3) a las celdas 8 a 15. Todas las celdas usan el mismo reloj SYSCLK.',
-      prueba: 'Con PROG en 1, pon una dirección y un dato y pulsa ESCRIBIR: la celda se escribe al presionar el pulsador. Selecciona la celda para ver su contenido en el panel Pieza.',
+      prueba: 'Con PROG en 1, pon una dirección y un dato y pulsa ESCRIBIR: la celda se escribe al presionar el pulsador. En el simulador, selecciona la celda para ver su contenido en el panel Pieza. En la protoboard puedes leer la celda 0: pon PROG en 0 (el MAR queda en 0000) y pasa el cable temporal de MEM_RD de GND a +5 V; los LEDs del bus muestran la celda 0. Después vuelve a llevar ese cable a GND. Las demás celdas se comprueban en el paso 8.',
       notas: ['MEM_RD (pin 6 del 74LS138 de lectura) lo maneja el paso 7. Mientras está flotante se lee como 1 y la memoria pone su dato en el bus junto con los interruptores (conflicto). Para programar antes del paso 7, une ese pin a GND con un cable temporal.']
     },
     {
@@ -50,8 +50,15 @@
     {
       n: 7, titulo: 'Unidad de control',
       desc: 'Un 74LS161 cuenta las fases T0 a T4: al llegar a T4, su /LOAD (pin 9) carga 0 y vuelve a T0. Un 74LS138 decodifica las fases y otro, las instrucciones 8 a 14 (LDA a HLT). Las compuertas generan las señales de control. Quita los cables temporales de HALT_D y MEM_RD.',
-      prueba: 'En paso a paso, los LEDs PH0 a PH2 cuentan 0, 1, 2, 3, 4 y vuelven a 0. Comprueba con la punta lógica que las señales de control se activan en la fase indicada en la tabla de fases.',
-      notas: []
+      prueba: 'Graba la memoria con ceros (así ninguna instrucción es HLT), pon PROG en 0 y pulsa PASO: los LEDs PH0 a PH2 cuentan 1, 2, 3, 4, 0, 1… Comprueba con la punta lógica que las señales de control se activan en la fase que dicen las notas.',
+      notas: [
+        'T0: /MAR_LD en 0 (el MAR copia el PC).',
+        'T1: MEM_RD en 1, nT1 en 0 (el IR carga el código) y PC_INC en 1.',
+        'T2: /MAR_LD en 0 (el MAR copia el PC, que ya apunta al operando).',
+        'T3: MEM_RD en 1, MAR_SEL en 1 y /MAR_LD en 0 (el MAR carga el operando del bus) y PC_INC en 1.',
+        'T4 según la instrucción. LDA: MEM_RD y /A_LD. LDB: MEM_RD y /B_LD. STA: /A_OUT y /MEM_WE. JMP: /PC_LOAD. JZ: /PC_LOAD solo si Z = 1. OUT: /A_OUT y /OUT_LD. HLT: HLT_SET. ADD a SHR: /ALU_OUT y /A_LD (y se cargan las banderas).',
+        'Las señales que empiezan con / o con n se activan con 0.'
+      ]
     },
     {
       n: 8, titulo: 'Programas',

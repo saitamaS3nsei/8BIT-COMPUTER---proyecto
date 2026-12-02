@@ -68,6 +68,10 @@
       $('archivo').addEventListener('change', e => { if (e.target.files[0]) app.abrirArchivo(e.target.files[0]); e.target.value = ''; });
       $('velocidad').addEventListener('change', e => { app.velocidad = +e.target.value; });
       $('vistaCables').addEventListener('change', e => { app.vistaCables = e.target.value; app.sucio = true; });
+      $('filtroCables').addEventListener('change', e => {
+        const v = e.target.value;
+        if (v.startsWith('tablero:')) app.filtrarCables('tablero', v.slice(8)); else app.filtrarCables(v);
+      });
       $('verFaltantes').addEventListener('change', e => { app.verFaltantes = e.target.checked; app.sucio = true; });
       $('verValores').addEventListener('change', e => { app.verValores = e.target.checked; app.sucio = true; });
     }
@@ -96,9 +100,23 @@
       this.actualizar();
     }
     actualizar() {
+      this.menuFiltroCables();
       this.guia();
       this.props();
       this.diag();
+    }
+    // Menú «qué cables se ven» de la barra. Tiene una opción por protoboard, así que se rehace cuando cambian
+    // (al agregar o renombrar una, al abrir un proyecto o al entrar y salir del modo «Cable por cable»).
+    menuFiltroCables() {
+      const app = this.app, el = $('filtroCables'), boards = app.doc.boards;
+      if (app.filtroCables === 'tablero' && !boards.some(b => b.id === app.filtroTablero)) { app.filtroCables = 'todos'; app.filtroTablero = null; app.sucio = true; }
+      const firma = boards.map(b => `${b.id}\n${b.nombre || ''}`).join('\n\n');
+      if (firma !== this.firmaFiltro) {
+        this.firmaFiltro = firma;
+        el.innerHTML = '<option value="todos">Todos los cables</option><option value="propios">Dentro de cada protoboard</option>' +
+          `<optgroup label="Solo los de una protoboard">${boards.map(b => `<option value="tablero:${esc(b.id)}">${esc(b.nombre || b.id)}</option>`).join('')}</optgroup>`;
+      }
+      el.value = app.filtroCables === 'tablero' ? `tablero:${app.filtroTablero}` : app.filtroCables;
     }
     refrescarVivo(todo) {
       const app = this.app, m = app.motor;
