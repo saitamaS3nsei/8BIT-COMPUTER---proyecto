@@ -1,3 +1,5 @@
 logisim-evolution-*.jar
 simulador/pruebas/capturas/
 computadora_4_bits/simulador/pruebas/capturas/
+computadora_4_bits_esp32/simulador/pruebas/capturas/
+computadora_4_bits_esp32/esp32/prueba/prueba_nucleo

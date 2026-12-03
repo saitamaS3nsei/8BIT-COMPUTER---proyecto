@@ -1,0 +1,46 @@
+{
+ "porModulo": {
+  "PASO 2 | RELOJ, FASE Y RESET": {
+   "NE555": 1,
+   "74LS00": 1,
+   "74LS74": 1,
+   "74LS08": 1
+  },
+  "PASO 3 | CONTADOR DE PROGRAMA": {
+   "74LS161": 1
+  },
+  "PASO 4 | ESP32 (MEMORIA) Y BUS": {
+   "74LVC245": 1,
+   "74LS244": 1
+  },
+  "PASO 5 | REGISTROS": {
+   "74LS173": 4
+  },
+  "PASO 6 | UNIDAD DE CONTROL": {
+   "74LS138": 1
+  },
+  "PASO 7 | ALU Y BANDERAS": {
+   "74LS86": 1,
+   "74LS283": 1,
+   "74LS151": 4,
+   "74LS32": 1,
+   "74LS173": 1
+  }
+ },
+ "total": {
+  "NE555": 1,
+  "74LS00": 1,
+  "74LS74": 1,
+  "74LS08": 1,
+  "74LS161": 1,
+  "74LVC245": 1,
+  "74LS244": 1,
+  "74LS173": 5,
+  "74LS138": 1,
+  "74LS86": 1,
+  "74LS283": 1,
+  "74LS151": 4,
+  "74LS32": 1
+ },
+ "esp32": 1
+}
