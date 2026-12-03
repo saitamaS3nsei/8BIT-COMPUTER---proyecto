@@ -30,6 +30,8 @@
   }
 
   const FF74 = [{ clr: 1, d: 2, clk: 3, pre: 4, q: 5, nq: 6 }, { clr: 13, d: 12, clk: 11, pre: 10, q: 9, nq: 8 }];
+  const D8 = [3, 4, 7, 8, 13, 14, 17, 18], Q8 = [2, 5, 6, 9, 12, 15, 16, 19];
+  const N377 = { 1: '/E', 2: '1Q', 3: '1D', 4: '2D', 5: '2Q', 6: '3Q', 7: '3D', 8: '4D', 9: '4Q', 10: 'GND', 11: 'CLK', 12: '5Q', 13: '5D', 14: '6D', 15: '6Q', 16: '7Q', 17: '7D', 18: '8D', 19: '8Q', 20: 'VCC' };
 
   // Pines del ESP32 (salen de la netlist, en datos.js): número de pin del simulador de cada señal.
   const PE = {};
@@ -141,6 +143,18 @@
         [3, 4, 5, 6].forEach((p, i) => w(p, sale ? (st.q >> i) & 1 : Z));
       }
     },
+    '74377': {
+      // El mismo modelo del simulador de 8 bits: guarda los 8 bits con el flanco de subida de CLK si /E vale 0.
+      // Salidas siempre activas y sin borrado.
+      nombre: '74LS377', desc: 'Registro de 8 bits con habilitación (/E)', n: 20, icc: 17, ent: [1, 11, ...D8], sal: Q8, sec: true, nombres: N377,
+      init: rnd => ({ q: Math.floor(rnd() * 256), lc: -1 }),
+      eval(c, r, w) {
+        const st = c.st, clk = r(11);
+        if (st.lc === 0 && clk === 1 && !r(1)) st.q = D8.reduce((a, p, i) => a | (r(p) << i), 0);
+        st.lc = clk;
+        Q8.forEach((p, i) => w(p, (st.q >> i) & 1));
+      }
+    },
     '74244': {
       // Datasheet TI SN74LS244: dos grupos de 4 buffers. /1G en 0 pasa 1A a 1Y; /2G en 0 pasa 2A a 2Y. En 1, alta impedancia.
       nombre: '74LS244', desc: '8 buffers triestado en dos grupos de 4 (/1G y /2G)', n: 20, icc: 27, ent: [1, 2, 4, 6, 8, 11, 13, 15, 17, 19], sal: [3, 5, 7, 9, 12, 14, 16, 18],
@@ -171,7 +185,6 @@
       eval(c, r, w) {
         const st = c.st;
         if (!st.mem) st.mem = memoriaInicial(c.part);
-        w(PE.V33, 1);
         const pc = r(PE.ePC0) | (r(PE.ePC1) << 1) | (r(PE.ePC2) << 2), sta = r(PE.eSTA);
         if (st.staAnt === 1 && sta === 0 && st.mem[2 * pc] === 2) {
           const a = r(PE.eA0) | (r(PE.eA1) << 1) | (r(PE.eA2) << 2) | (r(PE.eA3) << 3);

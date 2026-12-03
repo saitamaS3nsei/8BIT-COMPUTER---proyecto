@@ -47,8 +47,8 @@
     return 0;
   };
 
-  // Contenido de los registros, leído del estado interno de cada chip. FLAGS es el registro tal como está
-  // en el 74LS173: bit 0 = /Z, bit 1 = C, bit 2 = N, bit 3 = Z.
+  // Contenido de los registros, leído del estado interno de cada chip (de los 74LS377 se usan los bits 1 a 4).
+  // FLAGS es el registro tal como está en el 74LS377: bit 0 = /Z, bit 1 = C, bit 2 = N, bit 3 = Z.
   S.leerCPU = function (doc, motor) {
     const R = C();
     const comp = rol => { const p = S.parteDeRol(doc, rol); const c = p && motor.comp(p.id); return c && c.alimentado && c.st ? c : null; };

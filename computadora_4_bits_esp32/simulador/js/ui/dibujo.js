@@ -101,7 +101,7 @@
       const encima = partes.filter(p => p.type === 'esp32' && p.id !== app.arrastrandoId);
       for (const p of partes) { if (p.id === app.arrastrandoId || p.type === 'esp32') continue; this.pieza(p, 1); }
       this.cables(() => { for (const p of encima) this.pieza(p, 1); });
-      // La pieza seleccionada va encima de sus cables destacados (el ESP32 también: si no, sus 22 cables tapan los pines).
+      // La pieza seleccionada va encima de sus cables destacados (el ESP32 también: si no, sus cables tapan los pines).
       if (app.sel && app.sel.tipo === 'pieza' && app.vistaCables !== 'ocultos') {
         const p = doc.parts.find(q => q.id === app.sel.id);
         if (p && p.id !== app.arrastrandoId && (S.TIPOS[p.type].cat !== 'libre' || p.type === 'esp32')) this.pieza(p, 1);
@@ -570,7 +570,7 @@
         if (!e.senal) continue;
         const ancho = ctx.measureText(e.etiqueta).width;
         ctx.font = '4.6px system-ui, sans-serif';
-        ctx.fillStyle = e.senal === 'GND' ? '#9aa3b1' : e.senal === 'V33' ? '#ff9e80' : e.uso === 'entrada' ? '#c39bff' : '#7ee2a0';
+        ctx.fillStyle = e.senal === 'GND' ? '#9aa3b1' : e.uso === 'entrada' ? '#c39bff' : '#7ee2a0';
         ctx.fillText(e.senal, izq ? tx + ancho + 2.2 : tx - ancho - 2.2, y);
       }
       if (app.verValores && z > 1.3 && c) this.valoresPines(c, g);

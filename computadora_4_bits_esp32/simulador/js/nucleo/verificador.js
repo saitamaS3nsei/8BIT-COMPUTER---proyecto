@@ -144,7 +144,13 @@
       }
       if (r.tipo === 'res' || r.tipo === 'cap') {
         const x = redSig(r.a), y = redSig(r.b);
-        if (x === undefined || y === undefined || x < 0 || y < 0) return { st: 'pendiente', msg: `${r.desc} (faltan piezas para revisarla)` };
+        if (x === undefined || y === undefined || x < 0 || y < 0) {
+          // Si una punta es una señal de un paso posterior (por ejemplo A0, que sale del registro A del paso 5), la pieza
+          // se puede poner ya y se revisa al armar ese paso. «luego» es ese paso.
+          const falta = [r.a, r.b].filter(s => { const n = redSig(s); return n === undefined || n < 0; });
+          const luego = Math.max(...falta.map(s => Math.min(...(dis.miembros.get(s) || []).map(m => dis.roles.get(m.rol).paso))));
+          return isFinite(luego) ? { st: 'pendiente', luego, msg: `${r.desc} (se revisa al armar el paso ${luego})` } : { st: 'pendiente', msg: `${r.desc} (faltan piezas para revisarla)` };
+        }
         const hallados = entre(r.tipo === 'res' ? redRes : redCap, x, y);
         if (!hallados.length) return { st: 'falta', msg: r.desc };
         const bien = hallados.find(h => Math.abs(h.v - r.valor) / r.valor < 0.01);
@@ -178,6 +184,19 @@
       return { st: 'pendiente', msg: '' };
     }
 
+    // Las entradas del ESP32 (señales «e…») son el único pin de su señal en la netlist: están bien cuando su resistencia
+    // en serie une ese pin con la señal 74LS. Su estado sale de la revisión de esa resistencia.
+    for (const paso of dis.pasos) for (const r of paso.revisiones) {
+      if (!r.serie) continue;
+      const res = revisar(r);
+      const st = res.st === 'ok' ? 'ok' : res.st === 'aviso' ? 'incompleto' : res.st === 'falta' ? 'falta' : 'pendiente';
+      for (const m of miembros.get(r.b) || []) {
+        const e = estadoPin.get(`${m.id}#${m.pin}`);
+        if (!e || e.st === 'corto') continue;
+        e.st = st; e.serie = true; e.sig = `${r.a.replace(/^n/, '/')}, por su resistencia de ${S.ohm(r.valor)}`;
+      }
+    }
+
     // 7. Resumen por paso.
     const resumenPasos = dis.pasos.map(paso => {
       const rolesPaso = paso.roles.map(rol => {
@@ -193,7 +212,7 @@
         total += 1 + r.pines;
         if (r.id) hechos += 1 + r.cuenta.ok + r.cuenta.pendiente;
       }
-      for (const r of revisiones) { if (r.def.tipo === 'desacople') continue; total += 1; if (r.st === 'ok') hechos += 1; }
+      for (const r of revisiones) { if (r.def.tipo === 'desacople') continue; total += 1; if (r.st === 'ok' || (r.st === 'pendiente' && r.luego > paso.n)) hechos += 1; }
       const faltanPaso = faltan.filter(f => dis.roles.get(f.a.rol).paso === paso.n || dis.roles.get(f.b.rol).paso === paso.n);
       const cortosPaso = cortos.filter(c => c.pines.some(m => dis.roles.get(m.rol).paso === paso.n));
       const libresPaso = entradasLibres.filter(e => dis.roles.get(e.rol).paso === paso.n);

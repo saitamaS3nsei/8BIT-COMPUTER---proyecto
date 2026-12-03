@@ -1,13 +1,14 @@
 // memoria_esp32: el ESP32 es la memoria de la computadora de 4 bits (16 posiciones de 4 bits).
 //
-// Qué hace: lee el PC (3 bits), el registro A y /STA, que le llegan por el 74LVC245, y entrega a la vez el código
-// de la instrucción (al IR), su operando (al PC y a la ALU) y el dato de la posición del operando (al bus, por el
-// 74LS244). Cuando /STA baja con una instrucción STA, guarda A en la posición del operando. Las operaciones las
-// hacen las compuertas: el ESP32 solo entrega datos e instrucciones.
+// Qué hace: lee el PC (3 bits), el registro A y /STA, que le llegan cada uno por una resistencia de 10 kΩ en serie,
+// y entrega a la vez el código de la instrucción (al IR), su operando (al PC y a la ALU) y el dato de la posición del
+// operando (al bus, por el 74LS157). Cuando /STA baja con una instrucción STA, guarda A en la posición del operando.
+// Las operaciones las hacen las compuertas: el ESP32 solo entrega datos e instrucciones.
 //
 // Placa: ESP32 DevKit de 30 pines con módulo ESP32-WROOM-32 (no WROVER: ahí GPIO16 y GPIO17 son de la PSRAM).
 // Arduino IDE: paquete «esp32» de Espressif (2.x o 3.x), placa «ESP32 Dev Module». Monitor serie a 115200 baudios.
 // Alimentación: por el USB de la computadora. Solo su GND se une a la GND de la protoboard; no uses el pin VIN.
+// Enchufa el USB antes de encender la fuente de la protoboard y apaga la fuente antes de desenchufarlo.
 //
 // Una tarea en el núcleo 0 atiende la memoria en un bucle sin pausas: cada vuelta tarda unas decenas de
 // microsegundos y la fase más corta del reloj (555 a la máxima velocidad) dura cerca de 0.7 ms. El monitor serie

@@ -207,16 +207,11 @@
    "pin": 30,
    "etiqueta": "3V3",
    "gpio": null,
-   "senal": "V33",
-   "uso": "salida"
+   "senal": null,
+   "uso": null
   }
  ],
  "alimentacion": {
-  "74lvc245": {
-   "vcc": 20,
-   "gnd": 10,
-   "net": "V33"
-  },
   "ne555": {
    "vcc": 8,
    "gnd": 1,
@@ -366,6 +361,27 @@
     6
    ]
   },
+  "74157": {
+   "n": 16,
+   "i": [
+    1,
+    2,
+    3,
+    5,
+    6,
+    10,
+    11,
+    13,
+    14,
+    15
+   ],
+   "o": [
+    4,
+    7,
+    9,
+    12
+   ]
+  },
   "74161": {
    "n": 16,
    "i": [
@@ -386,54 +402,6 @@
     14,
     15
    ]
-  },
-  "74173": {
-   "n": 16,
-   "i": [
-    1,
-    2,
-    7,
-    9,
-    10,
-    11,
-    12,
-    13,
-    14,
-    15
-   ],
-   "o": [
-    3,
-    4,
-    5,
-    6
-   ],
-   "tri": true
-  },
-  "74244": {
-   "n": 20,
-   "i": [
-    1,
-    2,
-    4,
-    6,
-    8,
-    11,
-    13,
-    15,
-    17,
-    19
-   ],
-   "o": [
-    3,
-    5,
-    7,
-    9,
-    12,
-    14,
-    16,
-    18
-   ],
-   "tri": true
   },
   "74283": {
    "n": 16,
@@ -456,31 +424,30 @@
     13
    ]
   },
-  "74lvc245": {
+  "74377": {
    "n": 20,
    "i": [
     1,
-    19,
     11,
-    12,
+    3,
+    4,
+    7,
+    8,
     13,
     14,
-    15,
-    16,
     17,
     18
    ],
    "o": [
     2,
-    3,
-    4,
     5,
     6,
-    7,
-    8,
-    9
-   ],
-   "tri": true
+    9,
+    12,
+    15,
+    16,
+    19
+   ]
   },
   "ne555": {
    "n": 8,
@@ -521,8 +488,7 @@
     23,
     24,
     25,
-    26,
-    30
+    26
    ]
   }
  },
@@ -766,65 +732,99 @@
       "23": "OPR1",
       "24": "OPR2",
       "25": "OPR3",
-      "26": "DAT0",
-      "30": "V33"
+      "26": "DAT0"
      }
     },
     {
-     "label": "74LVC245 hacia el ESP32 (3.3 V)",
-     "type": "74lvc245",
+     "label": "74LS157 al bus (ESP32 o ALU)",
+     "type": "74157",
      "nets": {
-      "1": "GND",
-      "2": "ePC0",
-      "3": "ePC1",
-      "4": "ePC2",
-      "5": "eA0",
-      "6": "eA1",
-      "7": "eA2",
-      "8": "eA3",
-      "9": "eSTA",
-      "10": "GND",
-      "11": "nSTA",
-      "12": "A3",
-      "13": "A2",
-      "14": "A1",
-      "15": "A0",
-      "16": "PC2",
-      "17": "PC1",
-      "18": "PC0",
-      "19": "GND",
-      "20": "V33"
-     }
-    },
-    {
-     "label": "74LS244 al bus (ALU y ESP32)",
-     "type": "74244",
-     "nets": {
-      "1": "nALU",
-      "2": "RES0",
-      "3": "BUS3",
-      "4": "RES1",
-      "5": "BUS2",
-      "6": "RES2",
+      "1": "nMEM_RD",
+      "2": "DAT0",
+      "3": "RES0",
+      "4": "BUS0",
+      "5": "DAT1",
+      "6": "RES1",
       "7": "BUS1",
-      "8": "RES3",
-      "9": "BUS0",
-      "10": "GND",
-      "11": "DAT0",
+      "8": "GND",
+      "9": "BUS2",
+      "10": "RES2",
+      "11": "DAT2",
       "12": "BUS3",
-      "13": "DAT1",
-      "14": "BUS2",
-      "15": "DAT2",
-      "16": "BUS1",
-      "17": "DAT3",
-      "18": "BUS0",
-      "19": "nMEM_RD",
-      "20": "VCC"
+      "13": "RES3",
+      "14": "DAT3",
+      "15": "GND",
+      "16": "VCC"
      }
     }
    ],
    "piezas": [],
-   "pasivos": [],
+   "pasivos": [
+    {
+     "tipo": "res",
+     "a": "PC0",
+     "b": "ePC0",
+     "valor": 10000,
+     "desc": "Resistencia de 10 kΩ en serie de PC0 al pin VP (GPIO36) del ESP32",
+     "serie": true
+    },
+    {
+     "tipo": "res",
+     "a": "PC1",
+     "b": "ePC1",
+     "valor": 10000,
+     "desc": "Resistencia de 10 kΩ en serie de PC1 al pin VN (GPIO39) del ESP32",
+     "serie": true
+    },
+    {
+     "tipo": "res",
+     "a": "PC2",
+     "b": "ePC2",
+     "valor": 10000,
+     "desc": "Resistencia de 10 kΩ en serie de PC2 al pin D34 (GPIO34) del ESP32",
+     "serie": true
+    },
+    {
+     "tipo": "res",
+     "a": "A0",
+     "b": "eA0",
+     "valor": 10000,
+     "desc": "Resistencia de 10 kΩ en serie de A0 al pin D35 (GPIO35) del ESP32",
+     "serie": true
+    },
+    {
+     "tipo": "res",
+     "a": "A1",
+     "b": "eA1",
+     "valor": 10000,
+     "desc": "Resistencia de 10 kΩ en serie de A1 al pin D32 (GPIO32) del ESP32",
+     "serie": true
+    },
+    {
+     "tipo": "res",
+     "a": "A2",
+     "b": "eA2",
+     "valor": 10000,
+     "desc": "Resistencia de 10 kΩ en serie de A2 al pin D33 (GPIO33) del ESP32",
+     "serie": true
+    },
+    {
+     "tipo": "res",
+     "a": "A3",
+     "b": "eA3",
+     "valor": 10000,
+     "desc": "Resistencia de 10 kΩ en serie de A3 al pin D25 (GPIO25) del ESP32",
+     "serie": true
+    },
+    {
+     "tipo": "res",
+     "a": "nSTA",
+     "b": "eSTA",
+     "valor": 10000,
+     "desc": "Resistencia de 10 kΩ en serie de /STA al pin D26 (GPIO26) del ESP32",
+     "serie": true
+    }
+   ],
    "leds": [
     "BUS0",
     "BUS1",
@@ -837,91 +837,91 @@
    "paso": 5,
    "chips": [
     {
-     "label": "74LS173 IR",
-     "type": "74173",
+     "label": "74LS377 IR",
+     "type": "74377",
      "nets": {
-      "1": "GND",
-      "2": "GND",
-      "3": "IR0",
-      "4": "IR1",
-      "5": "IR2",
-      "6": "IR3",
-      "7": "SYSCLK",
-      "8": "GND",
-      "9": "T1",
+      "1": "T1",
+      "2": "IR0",
+      "3": "OP0",
+      "4": "OP1",
+      "5": "IR1",
+      "6": "IR2",
+      "7": "OP2",
+      "8": "OP3",
+      "9": "IR3",
       "10": "GND",
-      "11": "OP3",
-      "12": "OP2",
-      "13": "OP1",
-      "14": "OP0",
-      "15": "GND",
-      "16": "VCC"
+      "11": "SYSCLK",
+      "13": "GND",
+      "14": "GND",
+      "17": "GND",
+      "18": "GND",
+      "20": "VCC"
      }
     },
     {
-     "label": "74LS173 A",
-     "type": "74173",
+     "label": "74LS377 A",
+     "type": "74377",
      "nets": {
-      "1": "GND",
-      "2": "GND",
+      "1": "nA_LD",
+      "2": "A0",
+      "3": "BUS0",
+      "4": "BUS1",
+      "5": "A1",
+      "6": "A2",
+      "7": "BUS2",
+      "8": "BUS3",
+      "9": "A3",
+      "10": "GND",
+      "11": "SYSCLK",
+      "13": "GND",
+      "14": "GND",
+      "17": "GND",
+      "18": "GND",
+      "20": "VCC"
+     }
+    },
+    {
+     "label": "74LS377 B",
+     "type": "74377",
+     "nets": {
+      "1": "nLDB",
+      "2": "B0",
+      "3": "BUS0",
+      "4": "BUS1",
+      "5": "B1",
+      "6": "B2",
+      "7": "BUS2",
+      "8": "BUS3",
+      "9": "B3",
+      "10": "GND",
+      "11": "SYSCLK",
+      "13": "GND",
+      "14": "GND",
+      "17": "GND",
+      "18": "GND",
+      "20": "VCC"
+     }
+    },
+    {
+     "label": "74LS377 OUT",
+     "type": "74377",
+     "nets": {
+      "1": "nOUT",
+      "2": "OUT0",
       "3": "A0",
       "4": "A1",
-      "5": "A2",
-      "6": "A3",
-      "7": "SYSCLK",
-      "8": "GND",
-      "9": "nA_LD",
+      "5": "OUT1",
+      "6": "OUT2",
+      "7": "A2",
+      "8": "A3",
+      "9": "OUT3",
       "10": "GND",
-      "11": "BUS3",
-      "12": "BUS2",
-      "13": "BUS1",
-      "14": "BUS0",
-      "15": "GND",
-      "16": "VCC"
-     }
-    },
-    {
-     "label": "74LS173 B",
-     "type": "74173",
-     "nets": {
-      "1": "GND",
-      "2": "GND",
-      "3": "B0",
-      "4": "B1",
-      "5": "B2",
-      "6": "B3",
-      "7": "SYSCLK",
-      "8": "GND",
-      "9": "nLDB",
-      "10": "GND",
-      "11": "BUS3",
-      "12": "BUS2",
-      "13": "BUS1",
-      "14": "BUS0",
-      "15": "GND",
-      "16": "VCC"
-     }
-    },
-    {
-     "label": "74LS173 OUT",
-     "type": "74173",
-     "nets": {
-      "1": "GND",
-      "2": "GND",
-      "3": "OUT0",
-      "4": "OUT1",
-      "5": "OUT2",
-      "6": "OUT3",
-      "7": "SYSCLK",
-      "8": "GND",
-      "9": "nOUT",
-      "10": "GND",
-      "11": "A3",
-      "12": "A2",
-      "13": "A1",
-      "14": "A0",
-      "15": "GND",
-      "16": "VCC"
+      "11": "SYSCLK",
+      "13": "GND",
+      "14": "GND",
+      "17": "GND",
+      "18": "GND",
+      "20": "VCC"
      }
     }
    ],
@@ -1127,25 +1127,25 @@
      }
     },
     {
-     "label": "74LS173 BANDERAS (Z C N)",
-     "type": "74173",
+     "label": "74LS377 BANDERAS (Z C N)",
+     "type": "74377",
      "nets": {
-      "1": "GND",
-      "2": "GND",
-      "3": "nZf",
-      "4": "Cf",
-      "5": "Nf",
-      "6": "Zf",
-      "7": "SYSCLK",
-      "8": "GND",
-      "9": "nALU",
+      "1": "nALU",
+      "2": "nZf",
+      "3": "NZ",
+      "4": "CARRY",
+      "5": "Cf",
+      "6": "Nf",
+      "7": "RES3",
+      "8": "Z",
+      "9": "Zf",
       "10": "GND",
-      "11": "Z",
-      "12": "RES3",
-      "13": "CARRY",
-      "14": "NZ",
-      "15": "GND",
-      "16": "VCC"
+      "11": "SYSCLK",
+      "13": "GND",
+      "14": "GND",
+      "17": "GND",
+      "18": "GND",
+      "20": "VCC"
      }
     }
    ],

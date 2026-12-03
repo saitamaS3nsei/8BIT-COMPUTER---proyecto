@@ -10,7 +10,7 @@ Proyecto de una computadora de 8 bits (arquitectura de acumulador, 8 posiciones 
 | `lista_materiales.html` | Lista de materiales y de compra (se guarda como PDF con Ctrl+P en el navegador) |
 | `fisico/` | Simulación en Logisim Evolution de ese mismo diseño, chip por chip. Ver `fisico/LEEME.md` |
 | `herramientas/` | Scripts que generan y validan la simulación |
-| `computadora_4_bits_esp32/` | Otra computadora, de 4 bits: 20 chips en 4 protoboards y un ESP32 como memoria, que solo entrega datos e instrucciones (las operaciones las hacen las compuertas). Trae su plan de armado en el simulador, el programa del ESP32, la netlist y los programas de prueba. Ver `computadora_4_bits_esp32/LEEME.md` |
+| `computadora_4_bits_esp32/` | Otra computadora, de 4 bits: 19 chips en 4 protoboards, todos de la lista de materiales de la de 8 bits, y un ESP32 como memoria, que solo entrega datos e instrucciones (las operaciones las hacen las compuertas). Trae su plan de armado en el simulador, el programa del ESP32, la netlist y los programas de prueba. Ver `computadora_4_bits_esp32/LEEME.md` |
 
 ## Simulación
 

@@ -69,7 +69,7 @@
     const que = w.sig === 'VCC' ? '+5 V' : 'GND (tierra)';
     const esp = a.esp32 || b.esp32;
     if (esp && w.sig === 'GND') return 'Une la GND del ESP32 con la GND del circuito. El ESP32 se alimenta por el USB de la computadora: solo comparte la GND.';
-    if (esp && w.sig === 'V33') return 'Lleva los 3.3 V del ESP32 (pin 3V3) al VCC (pin 20) del 74LVC245. Nunca lo unas al +5 V.';
+    if (esp && /^e/.test(w.sig)) return `Lleva ${w.sig.slice(1).replace(/^STA$/, '/STA')} al ESP32 desde su resistencia de 10 kΩ en serie.`;
     if (w.tipo === 'fuente') return `Lleva ${que} de la fuente al riel de la primera protoboard.`;
     if (w.tipo === 'riel') return w.cadena ? `Pasa ${que} a la siguiente protoboard.` : `Une el riel de arriba con el de abajo de la misma protoboard (${que}).`;
     if (w.tipo === 'alim') return w.sinUso ? `Lleva a GND una entrada que no se usa: ${a.pines.join('; ')}.` : `Lleva ${que} a: ${a.pines.join('; ')}.`;

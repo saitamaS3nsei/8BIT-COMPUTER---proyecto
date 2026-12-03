@@ -129,7 +129,7 @@ console.log(`     Tiempo de las ejecuciones: ${((Date.now() - t0) / 1000).toFixe
     for (let k = 0; k < 8; k++) { accion(d, m, paso); pcs.push(nibble(d, m, 'PC', 3)); }
     ok(pcs.join() === '0,1,1,2,2,3,3,4', `Prueba del paso 3: con 8 pulsaciones de PASO el PC marca ${pcs.join(', ')}`);
   }
-  // Paso 4: con los cables temporales, los LEDs del bus muestran el dato al que apunta cada instrucción.
+  // Paso 4: con el cable temporal, los LEDs del bus muestran el dato al que apunta cada instrucción.
   {
     const d = S.autoArmar(4), m = new S.Motor(d, { semilla: 13 });
     accion(d, m, S.accionesCargar(P1.words));
@@ -137,7 +137,7 @@ console.log(`     Tiempo de las ejecuciones: ${((Date.now() - t0) / 1000).toFixe
     accion(d, m, paso); accion(d, m, paso);
     bus.push(nibble(d, m, 'BUS'));
     const temp = d.wires.filter(w => w.temporal).map(w => w.sig).sort();
-    ok(bus.join() === '5,3' && temp.join() === 'IR3,nLDA' && !m.diagnostico().some(x => x.nivel === 'error'),
+    ok(bus.join() === '5,3' && temp.join() === 'nLDA' && !m.diagnostico().some(x => x.nivel === 'error'),
       `Prueba del paso 4: con el PC en 0 el bus muestra ${b4(bus[0])} (LDA 14) y con el PC en 1, ${b4(bus[1])} (LDB 15); cables temporales: ${temp.join(', ')}`);
   }
   // Paso 5: el IR muestra el código de cada instrucción en su fase T1.
@@ -183,20 +183,18 @@ console.log(`     Tiempo de las ejecuciones: ${((Date.now() - t0) / 1000).toFixe
   const v1 = S.verificar(d, m);
   ok(v0.faltan.length === 0 && v1.faltan.some(f => f.sig === 'SYSCLK'), `Detecta un cable que falta (CLK del PC): ${v1.faltan.length} conexión(es) por hacer`);
 
-  // El 74LVC245 alimentado con el +5 V en vez del 3V3 del ESP32.
+  // Sin la resistencia en serie de PC0, la guía la pide y la entrada del ESP32 queda al aire.
   const d2 = S.autoArmar(8);
-  const lvc = d2.parts.find(p => p.type === '74lvc245');
-  const w33 = d2.wires.find(w => w.sig === 'V33');
-  const kv = S.huella(lvc).find(h => h.pin === 20).clave, kx = S.geo.leerClave(kv);
-  const o = S.ocupacion(d2);
-  const hueco = ['a', 'b', 'c', 'd'].map(f => S.geo.clave(kx.tablero, f, kx.col)).find(c => !o.has(c));
-  const riel = S.geo.COLS_RIEL.map(c => S.geo.clave(kx.tablero, 'T+', c)).find(c => !o.has(c));
-  d2.wires = d2.wires.filter(w => w !== w33);
-  d2.wires.push({ id: 'mal5v', a: hueco, b: riel, color: '#d9312b' });
+  const m2a = new S.Motor(d2);
+  const revPC0 = S.verificar(d2, m2a).pasos[3].revisiones.find(x => x.def.serie && x.def.a === 'PC0');
+  d2.parts = d2.parts.filter(p => p.id !== revPC0.ids[0]);
   const m2 = new S.Motor(d2);
-  ok(m2.diagnostico().some(x => x.nivel === 'error' && /74LVC245.*\+5 V/.test(x.texto)), 'Avisa si el 74LVC245 va al +5 V (dañaría el ESP32)');
+  const rev2 = S.verificar(d2, m2).pasos[3].revisiones.find(x => x.def.serie && x.def.a === 'PC0');
+  const espD2 = S.parteDeRol(d2, R.ESP32);
+  const flota = m2.valorRed(m2.redDePin(espD2.id, S.ESP32_PIN.ePC0)) === S.V.Z;
+  ok(revPC0.st === 'ok' && rev2.st === 'falta' && flota, `Sin la resistencia de PC0, la guía dice «${rev2.msg}» y el pin VP del ESP32 queda al aire`);
 
-  // Una entrada del ESP32 unida directo a una salida 74LS (sin el 74LVC245).
+  // Una entrada del ESP32 unida directo a una salida 74LS (sin su resistencia en serie).
   const d3 = S.autoArmar(8);
   const esp = S.parteDeRol(d3, R.ESP32);
   const wPC0 = d3.wires.find(w => w.sig === 'ePC0' && (w.a.startsWith(esp.id + ':') || w.b.startsWith(esp.id + ':')));
@@ -210,16 +208,27 @@ console.log(`     Tiempo de las ejecuciones: ${((Date.now() - t0) / 1000).toFixe
   const m3 = new S.Motor(d3);
   ok(m3.diagnostico().some(x => x.nivel === 'error' && /ESP32.*5 V directo/.test(x.texto)), 'Avisa si una entrada del ESP32 recibe 5 V directo de un 74LS');
 }
-// 5. Los chips nuevos: 74LS244 (dos mitades triestado) y el ESP32 (entrega código, operando y dato; STA guarda A).
+// 5. Los chips: 74LS157 (el bus), 74LS377 (los registros) y el ESP32 (entrega código, operando y dato; STA guarda A).
 {
-  const def = S.CHIPS['74244'];
-  const pines = { 1: 0, 19: 1, 2: 1, 4: 0, 6: 1, 8: 1, 11: 0, 13: 1, 15: 1, 17: 0 }, sal = {};
-  def.eval({}, p => pines[p], (p, v) => { sal[p] = v; });
-  const m1 = [18, 16, 14, 12].map(p => sal[p]).join(''), m2 = [9, 7, 5, 3].map(p => sal[p]).join('');
-  pines[1] = 1; pines[19] = 0;
-  def.eval({}, p => pines[p], (p, v) => { sal[p] = v; });
-  const m1b = [18, 16, 14, 12].map(p => sal[p]).join(''), m2b = [9, 7, 5, 3].map(p => sal[p]).join('');
-  ok(m1 === '1011' && m2 === '2222' && m1b === '2222' && m2b === '0110', `74LS244: /1G en 0 pasa la mitad 1 (${m1}) y deja la 2 en alta impedancia; /2G en 0 pasa la mitad 2 (${m2b})`);
+  const d157 = S.CHIPS['74157'];
+  const pines = { 1: 0, 15: 0, 2: 1, 3: 0, 5: 0, 6: 1, 11: 1, 10: 1, 14: 1, 13: 0 }, sal = {};
+  const y157 = () => { d157.eval({}, p => pines[p], (p, v) => { sal[p] = v; }); return [12, 9, 7, 4].map(p => sal[p]).join(''); };
+  const conA = y157();
+  pines[1] = 1;
+  const conB = y157();
+  ok(conA === '1101' && conB === '0110', `74LS157: con /MEM_RD (S) en 0 pasa el dato del ESP32 (${conA}); en 1, el resultado de la ALU (${conB})`);
+
+  const d377 = S.CHIPS['74377'];
+  const c377 = { st: d377.init(() => 0) };
+  const e377 = { 1: 1, 11: 0, 3: 1, 4: 0, 7: 1, 8: 1, 13: 0, 14: 0, 17: 0, 18: 0 }, q = {};
+  const reloj = () => { e377[11] = 0; d377.eval(c377, p => e377[p], () => {}); e377[11] = 1; d377.eval(c377, p => e377[p], (p, v) => { q[p] = v; }); };
+  const nib = () => [9, 6, 5, 2].map(p => q[p]).join('');
+  reloj();
+  const sinE = nib();
+  e377[1] = 0; reloj();
+  const conE = nib();
+  e377[1] = 1; e377[3] = 0; reloj();
+  ok(sinE === '0000' && conE === '1101' && nib() === '1101', `74LS377: con /E en 1 no carga (${sinE}); con /E en 0 guarda 1101 en el flanco del reloj y lo mantiene`);
 
   const e = S.CHIPS.esp32, P = S.ESP32_PIN;
   const mem = S.PROGRAMAS.STA_LDA.words.slice();
@@ -232,7 +241,7 @@ console.log(`     Tiempo de las ejecuciones: ${((Date.now() - t0) / 1000).toFixe
   pon(1, 9, 1); const sinSta = c.st.mem[15];
   pon(1, 9, 0); const conSta = c.st.mem[15], dat = lee('DAT');
   pon(2, 9, 0); const noEsSta = c.st.mem.join() === mem.map((w, i) => i === 15 ? 9 : w).join();
-  ok(i0.join() === '0,14,3' && sinSta === 0 && conSta === 9 && dat === 9 && noEsSta && out[P.V33] === 1,
+  ok(i0.join() === '0,14,3' && sinSta === 0 && conSta === 9 && dat === 9 && noEsSta,
     `ESP32: con PC 0 entrega código ${i0[0]}, operando ${i0[1]} y dato ${i0[2]}; STA guarda A solo con /STA en 0 (${sinSta} → ${conSta}) y si la instrucción es STA`);
 }
 // 6. El ensamblador: los programas de la lista salen del texto, y los errores se explican.

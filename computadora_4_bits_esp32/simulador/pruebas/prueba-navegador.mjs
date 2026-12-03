@@ -89,8 +89,8 @@ try {
   ok(/4 bits/.test(marca) && /ESP32/.test(marca), `La barra dice «${marca.trim()}»`);
   await evaluar('window.confirm = () => true');
   const paleta = await evaluar(`[...document.querySelectorAll('#paleta .item')].map(b => b.dataset.tipo)`);
-  ok(paleta.includes('esp32') && paleta.includes('74lvc245') && paleta.includes('74173') && paleta.includes('74244') && !paleta.includes('dip8') && !paleta.includes('74377'),
-    `La paleta tiene el ESP32, el 74LVC245, el 74LS173 y el 74LS244 (${paleta.length} piezas)`);
+  ok(paleta.includes('esp32') && paleta.includes('74377') && paleta.includes('74157') && !paleta.includes('74173') && !paleta.includes('74244') && !paleta.includes('74lvc245') && !paleta.includes('dip8'),
+    `La paleta tiene el ESP32, el 74LS377 y el 74LS157, y ya no el 74LS173, el 74LS244 ni el 74LVC245 (${paleta.length} piezas)`);
 
   // Paso 1 con el ratón: encender la fuente y tirar los cables de alimentación.
   await evaluar(`app.encuadrar(-260, -470, 700, 230, 3)`);
@@ -139,7 +139,7 @@ try {
   await mover(...Object.values(await enPantalla(esp.pos.x + 10, esp.pos.y + 72)));
   await dormir(150);
   const tip = await evaluar(`document.getElementById('tip').innerText`);
-  ok(/ESP32/.test(tip) && /VP/.test(tip) && /GPIO36/.test(tip) && /ePC0/.test(tip), `El cartel del pin 2 dice «${tip.replace(/\s+/g, ' ').trim().slice(0, 90)}»`);
+  ok(/ESP32/.test(tip) && /VP/.test(tip) && /GPIO36/.test(tip) && /PC0, por su resistencia de 10 kΩ/.test(tip), `El cartel del pin 2 dice «${tip.replace(/\s+/g, ' ').trim().slice(0, 110)}»`);
   // Un clic en la placa (donde la fuente tiene su botón de encendido) solo selecciona el ESP32.
   await evaluar('app.sel = null; app.paneles.actualizar()');
   await clicMundo(esp.pos.x + 22, esp.pos.y + 100);
@@ -247,11 +247,11 @@ try {
   // Filtros de cables con el ESP32.
   await evaluar(`app.filtrarCables('entre')`);
   const avEntre = await evaluar(`document.getElementById('aviso').textContent`);
-  ok(/22 al ESP32/.test(avEntre) && /2 a la fuente/.test(avEntre), `«Entre protoboards» cuenta los cables del ESP32: «${avEntre}»`);
-  const lvc = await evaluar(`app.doc.parts.find(p => p.type === '74lvc245').at.board`);
-  await evaluar(`app.filtrarCables('salen', '${lvc}')`);
+  ok(/21 al ESP32/.test(avEntre) && /2 a la fuente/.test(avEntre), `«Entre protoboards» cuenta los cables del ESP32: «${avEntre}»`);
+  const tabRes = await evaluar(`app.doc.secciones.find(s => s.texto === 'Resistencias al ESP32').board`);
+  await evaluar(`app.filtrarCables('salen', '${tabRes}')`);
   const avSalen = await evaluar(`document.getElementById('aviso').textContent`);
-  ok(/el ESP32 \(\d+\)/.test(avSalen), `«→ otras protoboards» de la protoboard del 74LVC245 nombra al ESP32: «${avSalen.slice(0, 120)}…»`);
+  ok(/el ESP32 \(\d+\)/.test(avSalen), `«→ otras protoboards» de la protoboard de las resistencias del ESP32 nombra al ESP32: «${avSalen.slice(0, 120)}…»`);
   await evaluar(`app.filtrarCables('todos')`);
 
   // Modo «Cable por cable».
@@ -259,7 +259,7 @@ try {
   await evaluar(`app.paneles.mostrar('guia')`);
   await clicBoton('[data-modo="cables"]');
   const m1 = await evaluar(`({ modo: !!app.modoCables, paso: app.modoCables.paso, total: app.modoCables.cables.length, texto: document.getElementById('pest-guia').innerText })`);
-  ok(m1.modo && m1.paso === 1 && /La fuente y el ESP32 quedan aparte/.test(m1.texto) && /Fuera de las protoboards/.test(m1.texto) && /74LVC245/.test(m1.texto),
+  ok(m1.modo && m1.paso === 1 && /La fuente y el ESP32 quedan aparte/.test(m1.texto) && /Fuera de las protoboards/.test(m1.texto) && /74LS377/.test(m1.texto),
     `«Cable por cable» abre en el paso 1 (${m1.total} cables) y dice que la fuente y el ESP32 quedan aparte`);
   const iEsp = await evaluar(`app.modoCables.cables.findIndex(w => w.a.startsWith('${ESP}:') || w.b.startsWith('${ESP}:'))`);
   await evaluar(`app.irAPaso(${iEsp + 2})`);
@@ -286,8 +286,8 @@ try {
   })()`);
   ok(rec.total === rec.fuera && rec.unicos === rec.total, `Los recorridos por protoboard reparten los ${rec.fuera} cables que salen de su protoboard sin repetir ninguno`);
   const resumenEsp = (/los que unen la [^.]*ESP32[^.]*\./.exec(rec.texto) || [''])[0];
-  ok(rec.cablesEsp === 22 && /→ el ESP32/.test(rec.texto) && /Hacia el ESP32/.test(rec.texto) && resumenEsp,
-    `Los 22 cables del ESP32 van en ${rec.gruposEsp} grupos «Hacia el ESP32», uno por protoboard («${resumenEsp}»)`);
+  ok(rec.cablesEsp === 21 && /→ el ESP32/.test(rec.texto) && /Hacia el ESP32/.test(rec.texto) && resumenEsp,
+    `Los 21 cables del ESP32 van en ${rec.gruposEsp} grupos «Hacia el ESP32», uno por protoboard («${resumenEsp}»)`);
   await clicBoton('[data-modo="pasos"]');
   const salida = await evaluar(`JSON.stringify(app.doc)`);
   ok(!(await evaluar('!!app.modoCables')) && salida === propio, 'Al volver a «Por pasos» está tu armado, idéntico al de antes');

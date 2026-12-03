@@ -416,7 +416,7 @@
 
     corriente() {
       let mA = 0;
-      // El ESP32 (USB) y el 74LVC245 (3V3 del ESP32) no consumen de la fuente de laboratorio.
+      // El ESP32 (USB) y un 74LVC245 (con el 3V3 del ESP32) no consumen de la fuente de laboratorio.
       for (const c of this.comps) if (c.alimentado && !c.def.usb && !c.def.netVcc) mA += c.def.icc;
       const V = this.voltaje();
       for (const l of this.leds) {
@@ -464,14 +464,15 @@
       for (const c of this.comps) {
         const e = this.estado(c.part.id), nombre = S.nombrePieza(c.part);
         if (e.quemado) { add('error', `${nombre} quemado: ${e.quemado}. Bórralo y coloca otro.`, [c.part.id]); continue; }
-        // Lado de 3.3 V: el 74LVC245 va al 3V3 del ESP32 (con 5 V, sus salidas dañarían el ESP32) y las entradas del
-        // ESP32 solo pueden venir del 74LVC245 (una salida 74LS da hasta unos 4 V y el ESP32 aguanta 3.6 V).
+        // Lado de 3.3 V. Las entradas del ESP32 aguantan 3.6 V y una salida 74LS en 1 puede dar un poco más: cada una
+        // va por su resistencia de 10 kΩ en serie, nunca unida directo a una salida 74LS ni a la fuente. Si alguien usa
+        // un 74LVC245, debe ir al 3V3 del ESP32 (con 5 V, sus salidas dañarían el ESP32).
         if (c.def.netVcc && this.fDrv[c.pn[c.def.vcc]].length) add('error', `${nombre}: el pin ${c.def.vcc} (VCC) está en el +5 V de la fuente. Va al pin 3V3 del ESP32; con 5 V, sus salidas dañarían el ESP32.`, [c.part.id]);
         if (c.def.usb) {
           for (const pin of c.def.ent) {
             const n = c.pn[pin];
             const otros = this.drvC[n].filter(x => x.def.tipo !== '74lvc245' && x !== c);
-            if (otros.length || this.fDrv[n].some(d => d.v === H)) add('error', `${nombre}: el pin ${S.nombrePin(c.part, pin)} recibe 5 V directo (${otros.length ? S.nombrePieza(otros[0].part) : 'fuente'}). Las entradas del ESP32 aguantan 3.6 V: pásala por el 74LVC245.`, [c.part.id]);
+            if (otros.length || this.fDrv[n].some(d => d.v === H)) add('error', `${nombre}: el pin ${S.nombrePin(c.part, pin)} recibe 5 V directo (${otros.length ? S.nombrePieza(otros[0].part) : 'fuente'}). Las entradas del ESP32 aguantan 3.6 V: ponle en serie su resistencia de 10 kΩ.`, [c.part.id]);
           }
         }
         if (!c.alimentado) {

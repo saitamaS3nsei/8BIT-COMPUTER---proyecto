@@ -15,7 +15,7 @@
     if (s === 'VCC') return COLOR.VCC;
     if (s === 'GND') return COLOR.GND;
     if (/^BUS\d$/.test(s)) return COLOR.BUS;
-    if (s === 'V33' || /^e[A-Z]/.test(s)) return COLOR.V33;   // lado de 3.3 V del ESP32
+    if (/^e[A-Z]/.test(s)) return COLOR.V33;   // de las resistencias en serie al ESP32 (lado de 3.3 V)
     if (/CLK|STEPQ/.test(s)) return COLOR.RELOJ;
     if (/^(PC|OPR)\d$/.test(s)) return COLOR.DIR;
     if (/^(A|B|IR|OUT|RES|S|Bx|OP|DAT)\d$/.test(s)) return COLOR.DATO;
@@ -34,7 +34,9 @@
     if (m) return { nombre: m[1], orden: +m[2], etiqueta: sig };
     return { nombre: sig, orden: 0, etiqueta: sig };
   }
-  S.VERSION_ARMADO = 1;
+  // Sube cuando cambia el diseño: la computadora armada guardada en el navegador se vuelve a armar.
+  // 2: registros 74LS377, bus con 74LS157 y resistencias en serie en vez del 74LVC245.
+  S.VERSION_ARMADO = 2;
 
   S.autoArmar = function (hasta = 8) {
     const dis = S.diseno;
@@ -117,6 +119,7 @@
     doc.parts.push(fuente);
     nuevoTablero();
     const extras = [];   // LEDs con la señal que muestran
+    const enSerie = [];  // resistencias en serie hacia el ESP32, con la tira de cada lado
     const pasoDe = new Map();
     for (let paso = 2; paso <= Math.min(hasta, 7); paso++) {
       const def = dis.pasos[paso - 1];
@@ -130,12 +133,27 @@
         const R = dis.roles.get(rol);
         pasoDe.set(colocarLinea(R.tipo, rol, R.props).id, paso);
       }
-      // El ESP32 va fuera de las protoboards: encima de la protoboard del 74LVC245 (o a su izquierda si no es de la fila de arriba).
+      // Resistencias en serie hacia el ESP32, juntas en una mitad. Cada una ocupa dos columnas seguidas: la de la izquierda
+      // es de la señal 74LS y la de la derecha, de la entrada del ESP32 (de ahí sale el cable al pin).
+      const serie = def.revisiones.filter(r => r.tipo === 'res' && r.serie);
+      let grupoSerie = null;
+      if (serie.length) {
+        grupoSerie = reservarMitad(2 * serie.length);
+        const fila = grupoSerie.mitad === 'U' ? 'c' : 'h';
+        serie.forEach((r, i) => {
+          const col = grupoSerie.ini + 2 * i, k1 = geo.clave(grupoSerie.board, fila, col), k2 = geo.clave(grupoSerie.board, fila, col + 1);
+          ocup.add(k1); ocup.add(k2);
+          const p = pieza2('res', k1, k2, { valor: r.valor });
+          pasoDe.set(p.id, paso);
+          enSerie.push({ r, k1, k2, paso });
+        });
+        doc.secciones.push({ board: grupoSerie.board, col0: grupoSerie.ini, col1: grupoSerie.ini + 2 * serie.length - 1, lado: grupoSerie.mitad === 'U' ? 'arriba' : 'abajo', texto: 'Resistencias al ESP32', paso, detalle: true });
+      }
+      // El ESP32 va fuera de las protoboards: encima de la protoboard de sus resistencias (o a su izquierda si no es de la fila de arriba).
       for (const rol of def.roles.filter(r => cat(r) === 'libre' && dis.roles.get(r).tipo !== 'fuente')) {
         const R = dis.roles.get(rol), t = S.TIPOS[R.tipo];
-        const lvc = doc.parts.find(p => p.type === '74lvc245');
-        const tb = lvc ? S.tablero(doc, lvc.at.board) : b;
-        const pos = tb.y === 0 ? { x: tb.x + (lvc ? geo.colX(lvc.at.col) : 40) - 40, y: -t.h - 60 } : { x: -t.w - 60, y: tb.y };
+        const tb = grupoSerie ? S.tablero(doc, grupoSerie.board) : b;
+        const pos = tb.y === 0 ? { x: tb.x + (grupoSerie ? geo.colX(grupoSerie.ini) : 40) - 20, y: -t.h - 60 } : { x: -t.w - 60, y: tb.y };
         const p = { id: nid('p'), type: R.tipo, rol, pos, props: S.propsIniciales(R.tipo, R.props) };
         doc.parts.push(p);
         pasoDe.set(p.id, paso);
@@ -181,6 +199,7 @@
       }
     }
     for (const { led, sig } of extras) agregarPunto(sig, led.leads.a, 1, pasoDe.get(led.id));
+    for (const { r, k1, k2, paso } of enSerie) { agregarPunto(r.a, k1, 1, paso); agregarPunto(r.b, k2, 1, paso); }
     // Cables temporales de los pasos que aún no están armados.
     const temporales = dis.temporales.filter(t => hasta >= 4 && hasta <= t.hasta).map(t => t.sig);
 
@@ -233,7 +252,7 @@
     for (const paso of dis.pasos) {
       if (paso.n > hasta) break;
       for (const r of paso.revisiones) {
-        if (r.tipo !== 'res' || r.valor !== 10000) continue;
+        if (r.tipo !== 'res' || r.valor !== 10000 || r.serie) continue;
         const sigMiembro = r.a === 'VCC' || r.a === 'GND' ? r.b : r.a, pol = (r.a === 'VCC' || r.b === 'VCC') ? '+' : '-';
         const pt = (puntos.get(sigMiembro) || [])[0];
         if (pt) resA(pt, pol, 10000);

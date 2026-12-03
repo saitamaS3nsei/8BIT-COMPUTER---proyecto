@@ -30,7 +30,7 @@ static std::string palabras(const uint8_t *p) {
 
 // ---------------------------------------------------------------- Modelo de la CPU (las compuertas)
 // ALU: el 74LS283 suma A con B (invertido si el bit 0 del código vale 1, más 1 de acarreo); los 74LS151 eligen la
-// suma (bit 1 del código en 1) o la tabla de verdad del operando aplicada a cada bit. Banderas como en el 74LS173:
+// suma (bit 1 del código en 1) o la tabla de verdad del operando aplicada a cada bit. Banderas como en el 74LS377:
 // bit 0 = /Z, bit 1 = C, bit 2 = N, bit 3 = Z.
 static void alu(uint8_t op, uint8_t a, uint8_t b, uint8_t f, uint8_t &r, uint8_t &flags) {
   const unsigned arit = (op >> 1) & 1, resta = op & 1;

@@ -39,7 +39,7 @@
     ['Memoria', [
       { tipo: 'esp32', nombre: 'ESP32 DevKit (30 pines)', sub: 'Con el programa memoria_esp32. Va fuera de las protoboards', ico: 'esp', icoTexto: 'ESP' }
     ]],
-    ['Circuitos integrados', ['7400', '7404', '7408', '7432', '7486', '7474', '74138', '74151', '74161', '74173', '74244', '74283', '74lvc245', 'ne555'].map(t => ({ tipo: t, nombre: S.TIPOS[t].nombre, sub: S.TIPOS[t].desc, ico: 'chip' }))],
+    ['Circuitos integrados', ['7400', '7404', '7408', '7432', '7486', '7474', '74138', '74151', '74157', '74161', '74283', '74377', 'ne555'].map(t => ({ tipo: t, nombre: S.TIPOS[t].nombre, sub: S.TIPOS[t].desc, ico: 'chip' }))],
     ['Interruptores', [
       { tipo: 'dip4', nombre: 'DIP switch 4', ico: 'dip' },
       { tipo: 'slide', nombre: 'Interruptor deslizante', ico: 'slide' }, { tipo: 'btnspdt', nombre: 'Pulsador conmutado (SPDT)', ico: 'btn' },
@@ -375,9 +375,11 @@
       if (!c) return '';
       if (!c.alimentado) return '<p class="medio">Sin alimentación: revisa VCC y GND.</p>';
       const st = c.st, R = S.diseno.CPU;
-      if (p.type === '74173') {
-        const extra = p.rol === R.IR ? ` <span class="g">(${esc(nombreCodigo(st.q))})</span>` : p.rol === R.BANDERAS ? ` <span class="g">(${textoCPU('FLAGS', st.q)}; el bit 0 es /Z)</span>` : '';
-        return `<p>Valor guardado: <b class="mono">${S.bin(st.q, 4)} · ${st.q}</b>${extra}</p>`;
+      if (p.type === '74377' || p.type === '74173') {
+        // De los registros de la CPU solo se usan los bits 1 a 4; un 74LS377 suelto muestra sus 8 bits.
+        const q = p.rol ? st.q & 15 : st.q, ancho = p.type === '74377' && !p.rol ? 8 : 4;
+        const extra = p.rol === R.IR ? ` <span class="g">(${esc(nombreCodigo(q))})</span>` : p.rol === R.BANDERAS ? ` <span class="g">(${textoCPU('FLAGS', q)}; el bit 0 es /Z)</span>` : '';
+        return `<p>Valor guardado: <b class="mono">${S.bin(q, ancho)} · ${q}</b>${extra}${p.type === '74377' && p.rol ? ' <span class="g">· se usan los bits 1 a 4</span>' : ''}</p>`;
       }
       if (p.type === '74161') return `<p>Cuenta: <b class="mono">${st.q} (${S.bin(st.q, 4)})</b>${p.rol === R.PC ? ` <span class="g">· el ESP32 lee QA a QC: instrucción ${st.q & 7}</span>` : ''}</p>`;
       if (p.type === '7474') return `<p>Flip-flop 1: Q = <b>${st.q[0]}</b> · Flip-flop 2: Q = <b>${st.q[1]}</b></p>`;
@@ -443,7 +445,7 @@
       let h = '<h3>Pines</h3><table class="pines"><tr><th>Pin</th><th>Nombre</th><th>Debe ir a</th><th>Valor</th></tr>';
       for (const pin of pines) {
         const ep = app.verif.estadoPin.get(`${p.id}#${pin}`);
-        const esperado = R && R.nets[pin] !== undefined ? R.nets[pin] : (S.CHIPS[p.type] && S.CHIPS[p.type].ent.includes(+pin) && R ? 'GND (sin uso)' : '');
+        const esperado = ep && ep.serie ? ep.sig : R && R.nets[pin] !== undefined ? R.nets[pin] : (S.CHIPS[p.type] && S.CHIPS[p.type].ent.includes(+pin) && R ? 'GND (sin uso)' : '');
         const [cls, ico] = ep ? (ESTADO_PIN[ep.st] || ESTADO_PIN.pendiente) : ['', ''];
         const nombre = t.nombres ? t.nombres[pin] : '';
         h += `<tr data-foco="${p.id}#${pin}" class="fila-pin"><td>${esc(pin)}</td><td>${esc(nombre || '')}</td><td class="${cls}">${ico} ${esc(esperado)}</td><td data-vpin="${p.id}#${pin}"></td></tr>`;

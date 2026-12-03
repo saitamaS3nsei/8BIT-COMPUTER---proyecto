@@ -24,7 +24,7 @@
     }
     return { r, Z: r === 0 ? 1 : 0, C: (s >> 4) & 1, N: (r >> 3) & 1 };
   }
-  // Registro de banderas tal como queda en el 74LS173: bit 0 = /Z (lo usa JZ), bit 1 = C, bit 2 = N, bit 3 = Z.
+  // Registro de banderas tal como queda en el 74LS377: bit 0 = /Z (lo usa JZ), bit 1 = C, bit 2 = N, bit 3 = Z.
   const banderas = f => (f.Z ^ 1) | (f.C << 1) | (f.N << 2) | (f.Z << 3);
   const zDe = flags => (flags >> 3) & 1;
 

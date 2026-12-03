@@ -15,21 +15,25 @@ const ASM = require(path.join(raiz, 'simulador/js/nucleo/ensamblador.js'));
 // ---------------------------------------------------------------- ESP32 DevKit V1 (30 pines)
 // Numeración del simulador: lado izquierdo de arriba abajo (1 a 15) y lado derecho de arriba abajo (16 a 30),
 // con la antena arriba y el USB abajo. Solo se usan pines que no afectan el arranque (ni GPIO 0, 2, 12 ni 15)
-// y que no son del USB (GPIO 1 y 3). Las entradas 34 a 39 no tienen pull-up interno: las maneja el 74LVC245.
+// y que no son del USB (GPIO 1 y 3). Las entradas 34 a 39 no tienen pull-up interno: siempre les llega una señal
+// por su resistencia en serie.
 const ESP32 = [
   [1, 'EN', null], [2, 'VP', 36], [3, 'VN', 39], [4, 'D34', 34], [5, 'D35', 35], [6, 'D32', 32], [7, 'D33', 33], [8, 'D25', 25],
   [9, 'D26', 26], [10, 'D27', 27], [11, 'D14', 14], [12, 'D12', 12], [13, 'D13', 13], [14, 'GND', null], [15, 'VIN', null],
   [16, 'D23', 23], [17, 'D22', 22], [18, 'TX0', 1], [19, 'RX0', 3], [20, 'D21', 21], [21, 'D19', 19], [22, 'D18', 18], [23, 'D5', 5],
   [24, 'TX2', 17], [25, 'RX2', 16], [26, 'D4', 4], [27, 'D2', 2], [28, 'D15', 15], [29, 'GND', null], [30, '3V3', null]
 ];
-// Señal de cada pin usado. Entradas: PC, A y /STA, ya en 3.3 V. Salidas: código, operando y dato de la memoria.
+// Señal de cada pin usado. Entradas: PC, A y /STA, cada una por una resistencia de 10 kΩ en serie (señales «e…»).
+// Salidas: código, operando y dato de la memoria.
 const USO_ESP32 = {
   2: ['ePC0', 'entrada'], 3: ['ePC1', 'entrada'], 4: ['ePC2', 'entrada'], 5: ['eA0', 'entrada'], 6: ['eA1', 'entrada'], 7: ['eA2', 'entrada'], 8: ['eA3', 'entrada'], 9: ['eSTA', 'entrada'],
   16: ['OP0', 'salida'], 17: ['OP1', 'salida'], 20: ['OP2', 'salida'], 21: ['OP3', 'salida'],
   22: ['OPR0', 'salida'], 23: ['OPR1', 'salida'], 24: ['OPR2', 'salida'], 25: ['OPR3', 'salida'],
-  26: ['DAT0', 'salida'], 10: ['DAT1', 'salida'], 11: ['DAT2', 'salida'], 13: ['DAT3', 'salida'],
-  30: ['V33', 'salida']
+  26: ['DAT0', 'salida'], 10: ['DAT1', 'salida'], 11: ['DAT2', 'salida'], 13: ['DAT3', 'salida']
 };
+// De qué señal 74LS sale cada entrada del ESP32 (por su resistencia de 10 kΩ).
+const ENTRADAS_ESP32 = [['PC0', 'ePC0'], ['PC1', 'ePC1'], ['PC2', 'ePC2'], ['A0', 'eA0'], ['A1', 'eA1'], ['A2', 'eA2'], ['A3', 'eA3'], ['nSTA', 'eSTA']];
+const R_SERIE = 10000;
 const PINES_ESP32 = ESP32.map(([pin, etiqueta, gpio]) => {
   const u = USO_ESP32[pin] || (pin === 14 ? ['GND', 'alimentación'] : null);
   return { pin, etiqueta, gpio, senal: u ? u[0] : null, uso: u ? u[1] : null };
@@ -44,18 +48,16 @@ const SPEC = {
   '7474': { n: 14, i: [1, 2, 3, 4, 10, 11, 12, 13], o: [5, 6, 8, 9] },
   '74138': { n: 16, i: [1, 2, 3, 4, 5, 6], o: [7, 9, 10, 11, 12, 13, 14, 15] },
   '74151': { n: 16, i: [1, 2, 3, 4, 7, 9, 10, 11, 12, 13, 14, 15], o: [5, 6] },
+  '74157': { n: 16, i: [1, 2, 3, 5, 6, 10, 11, 13, 14, 15], o: [4, 7, 9, 12] },
   '74161': { n: 16, i: [1, 2, 3, 4, 5, 6, 7, 9, 10], o: [11, 12, 13, 14, 15] },
-  '74173': { n: 16, i: [1, 2, 7, 9, 10, 11, 12, 13, 14, 15], o: [3, 4, 5, 6], tri: true },
   '74283': { n: 16, i: [2, 3, 5, 6, 7, 11, 12, 14, 15], o: [1, 4, 9, 10, 13] },
-  '74244': { n: 20, i: [1, 2, 4, 6, 8, 11, 13, 15, 17, 19], o: [3, 5, 7, 9, 12, 14, 16, 18], tri: true },
-  // 74LVC245 con DIR en 0: los pines B (11 a 18) son entradas de 5 V y los A (2 a 9), salidas de 3.3 V.
-  '74lvc245': { n: 20, i: [1, 19, ...rng(11, 18)], o: rng(2, 9), tri: true },
+  '74377': { n: 20, i: [1, 11, 3, 4, 7, 8, 13, 14, 17, 18], o: [2, 5, 6, 9, 12, 15, 16, 19] },
   'ne555': { n: 8, i: [4], o: [3], a: [2, 5, 6, 7] },
-  'esp32': { n: 30, i: [2, 3, 4, 5, 6, 7, 8, 9], o: [10, 11, 13, 16, 17, 20, 21, 22, 23, 24, 25, 26, 30] }
+  'esp32': { n: 30, i: [2, 3, 4, 5, 6, 7, 8, 9], o: [10, 11, 13, 16, 17, 20, 21, 22, 23, 24, 25, 26] }
 };
-const NOMBRE = { '7400': '74LS00', '7408': '74LS08', '7432': '74LS32', '7486': '74LS86', '7474': '74LS74', '74138': '74LS138', '74151': '74LS151', '74161': '74LS161', '74173': '74LS173', '74283': '74LS283', '74244': '74LS244', '74lvc245': '74LVC245', 'ne555': 'NE555', 'esp32': 'ESP32' };
-// Alimentación de cada tipo: pin de VCC y su señal (el 74LVC245 va al 3V3 del ESP32; el ESP32 va por USB y solo comparte GND).
-const ALIM = { '74lvc245': { vcc: 20, gnd: 10, net: 'V33' }, 'ne555': { vcc: 8, gnd: 1, net: 'VCC' }, 'esp32': { vcc: null, gnd: 14, net: null } };
+const NOMBRE = { '7400': '74LS00', '7408': '74LS08', '7432': '74LS32', '7486': '74LS86', '7474': '74LS74', '74138': '74LS138', '74151': '74LS151', '74157': '74LS157', '74161': '74LS161', '74283': '74LS283', '74377': '74LS377', 'ne555': 'NE555', 'esp32': 'ESP32' };
+// Alimentación de cada tipo: pin de VCC y su señal. El ESP32 va por USB y solo comparte GND.
+const ALIM = { 'ne555': { vcc: 8, gnd: 1, net: 'VCC' }, 'esp32': { vcc: null, gnd: 14, net: null } };
 const alimDe = t => ALIM[t] || { vcc: SPEC[t].n, gnd: SPEC[t].n / 2, net: 'VCC' };
 
 // ---------------------------------------------------------------- Armado de la netlist
@@ -63,17 +65,18 @@ const modulos = [];
 const modulo = (paso, titulo) => { const m = { modulo: `PASO ${paso} | ${titulo}`, paso, chips: [], piezas: [], pasivos: [], leds: [] }; modulos.push(m); return m; };
 const chip = (m, tipo, nets, label) => m.chips.push({ label, type: tipo, nets });
 const pieza = (m, tipo, nets, label, props) => m.piezas.push(Object.assign({ label, type: tipo, nets }, props ? { props } : {}));
-const pasivo = (m, tipo, a, b, valor, desc) => m.pasivos.push({ tipo, a, b, valor, desc });
+const pasivo = (m, tipo, a, b, valor, desc, extra) => m.pasivos.push(Object.assign({ tipo, a, b, valor, desc }, extra));
 const leds = (m, ...sigs) => m.leds.push(...sigs);
 const bits = (p, n = 4) => rng(0, n - 1).map(k => `${p}${k}`);
 const BUS = bits('BUS');
-// 74LS173: M y N (pines 1 y 2) habilitan la salida con 0; /G1 y /G2 (9 y 10) habilitan la carga con 0; CLR (15) borra con 1.
-// Aquí CLR va a GND: el RESET no borra los registros (igual que en la computadora de 8 bits).
-function reg173(m, label, { D, Q, G1 }) {
-  const nets = { 1: 'GND', 2: 'GND', 7: 'SYSCLK', 9: G1, 10: 'GND', 15: 'GND' };
-  [14, 13, 12, 11].forEach((p, k) => { if (D[k]) nets[p] = D[k]; });
-  [3, 4, 5, 6].forEach((p, k) => { if (Q[k]) nets[p] = Q[k]; });
-  chip(m, '74173', nets, label);
+// 74LS377 (los mismos de la computadora de 8 bits): guarda los 8 bits con el flanco de subida de CLK (pin 11) si /E
+// (pin 1) vale 0. Aquí se usan los bits 1 a 4 (D en 3, 4, 7 y 8; Q en 2, 5, 6 y 9) y las entradas de los otros cuatro
+// (13, 14, 17 y 18) van a GND. No tiene borrado: el RESET no borra los registros, igual que en la de 8 bits.
+function reg377(m, label, { D, Q, E }) {
+  const nets = { 1: E, 11: 'SYSCLK', 13: 'GND', 14: 'GND', 17: 'GND', 18: 'GND' };
+  [3, 4, 7, 8].forEach((p, k) => { if (D[k]) nets[p] = D[k]; });
+  [2, 5, 6, 9].forEach((p, k) => { if (Q[k]) nets[p] = Q[k]; });
+  chip(m, '74377', nets, label);
 }
 
 // --- Paso 2: reloj, fase y reset
@@ -109,17 +112,24 @@ const M4 = modulo(4, 'ESP32 (MEMORIA) Y BUS');
 const netsEsp = {};
 for (const p of PINES_ESP32) if (p.senal && p.uso !== 'alimentación') netsEsp[p.pin] = p.senal;
 chip(M4, 'esp32', netsEsp, 'ESP32 (memoria)');
-chip(M4, '74lvc245', { 1: 'GND', 19: 'GND', 18: 'PC0', 17: 'PC1', 16: 'PC2', 15: 'A0', 14: 'A1', 13: 'A2', 12: 'A3', 11: 'nSTA', 2: 'ePC0', 3: 'ePC1', 4: 'ePC2', 5: 'eA0', 6: 'eA1', 7: 'eA2', 8: 'eA3', 9: 'eSTA' }, '74LVC245 hacia el ESP32 (3.3 V)');
-// Mitad 1: la ALU al bus (/1G = /ALU). Mitad 2: el dato del ESP32 al bus (/2G = /MEM_RD).
-chip(M4, '74244', { 1: 'nALU', 2: 'RES0', 4: 'RES1', 6: 'RES2', 8: 'RES3', 18: 'BUS0', 16: 'BUS1', 14: 'BUS2', 12: 'BUS3', 19: 'nMEM_RD', 11: 'DAT0', 13: 'DAT1', 15: 'DAT2', 17: 'DAT3', 9: 'BUS0', 7: 'BUS1', 5: 'BUS2', 3: 'BUS3' }, '74LS244 al bus (ALU y ESP32)');
+// Las entradas del ESP32 aguantan 3.6 V y una salida 74LS en 1 puede dar un poco más. Cada una le llega por una
+// resistencia de 10 kΩ en serie: el nivel lógico pasa igual (la entrada del ESP32 casi no consume corriente) y,
+// si la salida 74LS pasa de 3.6 V, la resistencia deja la corriente por debajo de 0.1 mA.
+for (const [s, e] of ENTRADAS_ESP32) {
+  const p = PINES_ESP32.find(x => x.senal === e);
+  pasivo(M4, 'res', s, e, R_SERIE, `Resistencia de 10 kΩ en serie de ${s.replace(/^n/, '/')} al pin ${p.etiqueta} (GPIO${p.gpio}) del ESP32`, { serie: true });
+}
+// El bus: el 74LS157 elige qué llega a A y B. Con /MEM_RD en 0 (LDA y LDB) pasa el dato del ESP32 (entradas A);
+// si no, el resultado de la ALU (entradas B). Es un multiplexor: el bus siempre tiene una sola salida.
+chip(M4, '74157', { 1: 'nMEM_RD', 15: 'GND', 2: 'DAT0', 3: 'RES0', 4: 'BUS0', 5: 'DAT1', 6: 'RES1', 7: 'BUS1', 11: 'DAT2', 10: 'RES2', 9: 'BUS2', 14: 'DAT3', 13: 'RES3', 12: 'BUS3' }, '74LS157 al bus (ESP32 o ALU)');
 leds(M4, ...BUS);
 
 // --- Paso 5: registros
 const M5 = modulo(5, 'REGISTROS');
-reg173(M5, '74LS173 IR', { D: bits('OP'), Q: bits('IR'), G1: 'T1' });
-reg173(M5, '74LS173 A', { D: BUS, Q: bits('A'), G1: 'nA_LD' });
-reg173(M5, '74LS173 B', { D: BUS, Q: bits('B'), G1: 'nLDB' });
-reg173(M5, '74LS173 OUT', { D: bits('A'), Q: bits('OUT'), G1: 'nOUT' });
+reg377(M5, '74LS377 IR', { D: bits('OP'), Q: bits('IR'), E: 'T1' });
+reg377(M5, '74LS377 A', { D: BUS, Q: bits('A'), E: 'nA_LD' });
+reg377(M5, '74LS377 B', { D: BUS, Q: bits('B'), E: 'nLDB' });
+reg377(M5, '74LS377 OUT', { D: bits('A'), Q: bits('OUT'), E: 'nOUT' });
 leds(M5, ...bits('IR'), ...bits('A'), ...bits('B'), ...bits('OUT'));
 
 // --- Paso 6: unidad de control
@@ -135,7 +145,7 @@ chip(M7, '74283', { 7: 'IR0', 9: 'CARRY', 5: 'A0', 3: 'A1', 14: 'A2', 12: 'A3', 
 // la tabla de verdad (D0 a D3); con C en 1, la suma (D4 a D7).
 for (let k = 0; k < 4; k++) chip(M7, '74151', { 4: 'OPR0', 3: 'OPR1', 2: 'OPR2', 1: 'OPR3', 15: `S${k}`, 14: `S${k}`, 13: `S${k}`, 12: `S${k}`, 11: `A${k}`, 10: `B${k}`, 9: 'IR1', 7: 'GND', 5: `RES${k}` }, `74LS151 bit ${k}`);
 chip(M7, '7432', { 1: 'RES0', 2: 'RES1', 3: 'nz01', 4: 'RES2', 5: 'RES3', 6: 'nz23', 9: 'nz01', 10: 'nz23', 8: 'NZ', 12: 'nJZ', 13: 'nZf', 11: 'jz_n' }, '74LS32 cero y JZ');
-reg173(M7, '74LS173 BANDERAS (Z C N)', { D: ['NZ', 'CARRY', 'RES3', 'Z'], Q: ['nZf', 'Cf', 'Nf', 'Zf'], G1: 'nALU' });
+reg377(M7, '74LS377 BANDERAS (Z C N)', { D: ['NZ', 'CARRY', 'RES3', 'Z'], Q: ['nZf', 'Cf', 'Nf', 'Zf'], E: 'nALU' });
 leds(M7, 'Nf', 'Cf', 'Zf');
 
 // ---------------------------------------------------------------- Revisión estática de la netlist
@@ -145,7 +155,7 @@ const EXTERNAS = new Set(['VCC', 'GND', 'CLKsrc', 'STEP_A', 'STEP_B', 'nRESET', 
 const LEIDAS_FUERA = new Set(['CLK555', 'STEPQ']);
 const LEDS = modulos.flatMap(m => m.leds);
 const red = new Map();
-const nota = (s, tipo, x) => { if (!red.has(s)) red.set(s, { drv: [], tri: [], lee: [] }); red.get(s)[tipo].push(x); };
+const nota = (s, tipo, x) => { if (!red.has(s)) red.set(s, { drv: [], tri: [], lee: [], serie: [] }); red.get(s)[tipo].push(x); };
 const errores = [];
 for (const m of modulos) for (const ch of m.chips) {
   const sp = SPEC[ch.type], al = alimDe(ch.type);
@@ -158,9 +168,10 @@ for (const m of modulos) for (const ch of m.chips) {
   }
   // Toda entrada de chip debe tener señal (las que no se usan van a GND en la netlist).
   for (const p of sp.i) if (ch.nets[p] === undefined) errores.push(`${ch.label}: la entrada ${p} no tiene señal`);
-  // El 74LVC245 se alimenta con el 3V3 del ESP32: esa señal la «lee» su pin de VCC.
-  if (al.vcc && al.net !== 'VCC') nota(al.net, 'lee', `${ch.label} pin ${al.vcc} (VCC)`);
 }
+// Las resistencias en serie: la señal 74LS de un lado la «lee» la resistencia y la del ESP32 la «maneja» la resistencia.
+const SERIE = modulos.flatMap(m => m.pasivos.filter(p => p.serie));
+for (const r of SERIE) { nota(r.a, 'lee', `resistencia ${r.a}-${r.b}`); nota(r.b, 'serie', `resistencia ${r.a}-${r.b}`); }
 // Con la revisión hecha, se agregan los pines de alimentación a cada chip para que la netlist quede completa.
 for (const m of modulos) for (const ch of m.chips) {
   const al = alimDe(ch.type);
@@ -169,18 +180,21 @@ for (const m of modulos) for (const ch of m.chips) {
 }
 for (const [s, r] of red) {
   if (EXTERNAS.has(s)) { if (r.drv.length || r.tri.length) errores.push(`${s} es externa y la maneja ${[...r.drv, ...r.tri].join(', ')}`); continue; }
-  if (r.drv.length > 1 || (r.drv.length && r.tri.length)) errores.push(`${s} tiene varias salidas: ${[...r.drv, ...r.tri].join(', ')}`);
-  if (!r.drv.length && !r.tri.length) errores.push(`${s} no la maneja nadie (la leen ${r.lee.join(', ')})`);
-  if (!r.lee.length && !LEDS.includes(s) && !LEIDAS_FUERA.has(s)) errores.push(`${s} no la lee nadie (sale de ${[...r.drv, ...r.tri].join(', ')})`);
+  const salidas = [...r.drv, ...r.tri, ...r.serie];
+  if (r.drv.length > 1 || (r.drv.length && (r.tri.length || r.serie.length)) || (r.serie.length && r.tri.length)) errores.push(`${s} tiene varias salidas: ${salidas.join(', ')}`);
+  if (!salidas.length) errores.push(`${s} no la maneja nadie (la leen ${r.lee.join(', ')})`);
+  if (!r.lee.length && !LEDS.includes(s) && !LEIDAS_FUERA.has(s)) errores.push(`${s} no la lee nadie (sale de ${salidas.join(', ')})`);
 }
 for (const s of LEDS) if (!red.has(s)) errores.push(`El LED de ${s} no tiene señal`);
 for (const s of LEIDAS_FUERA) if (!red.has(s)) errores.push(`${s} no la maneja ningún chip`);
-// Las entradas del ESP32 solo pueden venir del 74LVC245 (las salidas 74LS dan hasta unos 4 V y el ESP32 aguanta 3.6 V).
+// Cada entrada del ESP32 viene solo de su resistencia en serie, y del otro lado de la resistencia hay una salida 74LS
+// (las salidas 74LS pueden pasar de 3.6 V, lo máximo que aguanta el ESP32).
 for (const p of PINES_ESP32.filter(x => x.uso === 'entrada')) {
-  const r = red.get(p.senal);
-  if (!r || r.drv.length || r.tri.length !== 1 || !r.tri[0].startsWith('74LVC245')) errores.push(`La entrada ${p.etiqueta} del ESP32 (${p.senal}) debe venir solo del 74LVC245`);
+  const r = red.get(p.senal), res = SERIE.filter(x => x.b === p.senal);
+  const origen = res.length === 1 && red.get(res[0].a);
+  if (!r || r.drv.length || r.tri.length || r.serie.length !== 1 || !origen || origen.drv.length + origen.tri.length !== 1) errores.push(`La entrada ${p.etiqueta} del ESP32 (${p.senal}) debe venir de una salida 74LS por una sola resistencia en serie`);
 }
-// Y al revés: el lado de 3.3 V del 74LVC245 (señales «e…») solo va al ESP32.
+// Y al revés: el lado de 3.3 V de las resistencias (señales «e…») solo va al ESP32.
 for (const [s, r] of red) if (/^e/.test(s) && r.lee.some(x => !x.startsWith('ESP32'))) errores.push(`${s} (3.3 V) llega a ${r.lee.filter(x => !x.startsWith('ESP32')).join(', ')}`);
 if (errores.length) { console.error('Errores en la netlist:\n  ' + errores.join('\n  ')); process.exit(1); }
 
@@ -234,7 +248,7 @@ for (const m of modulos) for (const ch of m.chips) {
 fs.writeFileSync(path.join(dirDiseno, 'chips.json'), JSON.stringify({ porModulo, total: cuenta, esp32: 1 }, null, 1));
 // Roles de los registros de la CPU, para que el simulador lea su contenido.
 const rol = (m, label) => `${m.paso}:${label}`;
-const CPU = { PC: rol(M3, '74LS161 PC'), FASE: rol(M2, '74LS74 fase y HLT'), IR: rol(M5, '74LS173 IR'), A: rol(M5, '74LS173 A'), B: rol(M5, '74LS173 B'), OUT: rol(M5, '74LS173 OUT'), BANDERAS: rol(M7, '74LS173 BANDERAS (Z C N)'), ESP32: rol(M4, 'ESP32 (memoria)'), AUTO: rol(M2, 'Interruptor AUTO'), PASO: rol(M2, 'Pulsador PASO'), RESET: rol(M2, 'Pulsador RESET'), POT: rol(M2, 'Potenciómetro velocidad') };
+const CPU = { PC: rol(M3, '74LS161 PC'), FASE: rol(M2, '74LS74 fase y HLT'), IR: rol(M5, '74LS377 IR'), A: rol(M5, '74LS377 A'), B: rol(M5, '74LS377 B'), OUT: rol(M5, '74LS377 OUT'), BANDERAS: rol(M7, '74LS377 BANDERAS (Z C N)'), ESP32: rol(M4, 'ESP32 (memoria)'), AUTO: rol(M2, 'Interruptor AUTO'), PASO: rol(M2, 'Pulsador PASO'), RESET: rol(M2, 'Pulsador RESET'), POT: rol(M2, 'Potenciómetro velocidad') };
 fs.writeFileSync(path.join(raiz, 'simulador/js/nucleo/datos.js'), `// Archivo generado por computadora_4_bits_esp32/herramientas/generar-diseno.mjs. No editar a mano.
 (function(G){const S=G.SIM4E=G.SIM4E||{};
 S.NETLIST=${JSON.stringify({ modulos })};
@@ -251,8 +265,8 @@ fs.mkdirSync(dirEsp, { recursive: true });
 const gpio = senal => PINES_ESP32.find(p => p.senal === senal).gpio;
 const lista = pre => bits(pre, pre === 'ePC' ? 3 : 4).map(gpio).join(', ');
 fs.writeFileSync(path.join(dirEsp, 'pines.h'), `// Generado por herramientas/generar-diseno.mjs a partir de la netlist. No editar a mano.
-// Número de GPIO de cada señal. Las entradas llegan del 74LVC245 (ya en 3.3 V); las salidas van directo
-// a entradas 74LS, que leen 3.3 V como 1.
+// Número de GPIO de cada señal. Las entradas llegan de salidas 74LS por una resistencia de 10 kΩ en serie;
+// las salidas van directo a entradas 74LS, que leen 3.3 V como 1.
 #pragma once
 #include <stdint.h>
 
@@ -264,7 +278,7 @@ const uint8_t PIN_STA = ${gpio('eSTA')};                 // /STA: vale 0 mientra
 // Salidas
 const uint8_t PIN_OP[4] = { ${lista('OP')} };    // código de la instrucción, al IR
 const uint8_t PIN_OPR[4] = { ${lista('OPR')} };   // operando: dirección, destino de salto o tabla de verdad
-const uint8_t PIN_DAT[4] = { ${lista('DAT')} };   // dato de la posición del operando, al bus por el 74LS244
+const uint8_t PIN_DAT[4] = { ${lista('DAT')} };   // dato de la posición del operando, al bus por el 74LS157
 `);
 const cad = s => JSON.stringify(s);
 fs.writeFileSync(path.join(dirEsp, 'programas.h'), `// Generado por herramientas/generar-diseno.mjs con el ensamblador del simulador. No editar a mano.
